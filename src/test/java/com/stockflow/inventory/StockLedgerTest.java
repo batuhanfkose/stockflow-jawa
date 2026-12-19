@@ -36,4 +36,23 @@ class StockLedgerTest {
         assertThrows(ArithmeticException.class, () -> ledger.receive("A-1", 1));
         assertEquals(Long.MAX_VALUE, ledger.quantity("A-1"));
     }
+    @Test void historyRecordsOnlySuccessfulOperationsNewestFirst() {
+        ledger.receive("A-1", 10);
+        ledger.issue("a-1", 3);
+        assertThrows(StockLedger.InsufficientStockException.class, () -> ledger.issue("A-1", 8));
+        var history = ledger.history("a-1");
+        assertEquals(2, history.size());
+        assertEquals(StockMovement.Kind.ISSUE, history.getFirst().kind());
+        assertEquals(7, history.getFirst().balanceAfter());
+        assertEquals(StockMovement.Kind.RECEIPT, history.getLast().kind());
+        assertThrows(UnsupportedOperationException.class, history::clear);
+        assertTrue(ledger.history("B-2").isEmpty());
+    }
+
+    @Test void historyIsBoundedWithoutLosingBalance() {
+        for (int i = 0; i < 105; i++) ledger.receive("A-1", 1);
+        assertEquals(105, ledger.quantity("A-1"));
+        assertEquals(100, ledger.history("A-1").size());
+        assertEquals(6, ledger.history("A-1").getLast().balanceAfter());
+    }
 }
