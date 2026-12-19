@@ -33,6 +33,15 @@ public final class ProductCatalog {
                 .toList();
     }
 
+    public List<Product> search(String query) {
+        if (query == null || query.isBlank()) return list();
+        String term = query.strip().toLowerCase(Locale.ROOT);
+        return list().stream()
+                .filter(p -> p.sku().toLowerCase(Locale.ROOT).contains(term)
+                        || p.name().toLowerCase(Locale.ROOT).contains(term))
+                .toList();
+    }
+
     private static String normalizeSku(String sku) {
         if (sku == null || !sku.strip().matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")) {
             throw new IllegalArgumentException("SKU must contain 1–32 ASCII letters, digits, hyphens or underscores");

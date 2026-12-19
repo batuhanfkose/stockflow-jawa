@@ -39,8 +39,8 @@ public class ProductController {
     }
 
     @GetMapping
-    public List<Product> list() {
-        return catalog.list();
+    public List<Product> list(@RequestParam(name = "q", required = false) String query) {
+        return catalog.search(query);
     }
 
     public record CreateProductRequest(String sku, String name) {}
