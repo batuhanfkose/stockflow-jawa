@@ -38,10 +38,22 @@ public class ProductController {
         }
     }
 
+    @PutMapping("/{sku}")
+    public Product rename(@PathVariable("sku") String sku, @RequestBody RenameProductRequest request) {
+        try {
+            return catalog.rename(sku, request.name())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
     @GetMapping
     public List<Product> list(@RequestParam(name = "q", required = false) String query) {
         return catalog.search(query);
     }
+
+    public record RenameProductRequest(String name) {}
 
     public record CreateProductRequest(String sku, String name) {}
 }

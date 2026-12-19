@@ -15,4 +15,12 @@ class ProductCatalogTest {
         assertEquals(3, catalog.search(" ").size());
         assertTrue(catalog.search("missing").isEmpty());
     }
+    @Test void renamePreservesSkuAndRejectsInvalidNames() {
+        var catalog = new ProductCatalog();
+        catalog.create("P-1", "Old");
+        assertEquals(new Product("P-1", "New"), catalog.rename("p-1", " New ").orElseThrow());
+        assertThrows(IllegalArgumentException.class, () -> catalog.rename("P-1", " "));
+        assertEquals("New", catalog.find("P-1").orElseThrow().name());
+        assertTrue(catalog.rename("UNKNOWN", "New").isEmpty());
+    }
 }

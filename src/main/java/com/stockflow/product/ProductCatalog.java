@@ -13,14 +13,24 @@ public final class ProductCatalog {
 
     public Product create(String sku, String name) {
         String key = normalizeSku(sku);
-        if (name == null || name.isBlank() || name.strip().length() > 120) {
-            throw new IllegalArgumentException("Product name must contain 1–120 characters");
-        }
-        Product product = new Product(key, name.strip());
+        Product product = new Product(key, normalizeName(name));
         if (products.putIfAbsent(key, product) != null) {
             throw new DuplicateSkuException(key);
         }
         return product;
+    }
+
+    public Optional<Product> rename(String sku, String name) {
+        String key = normalizeSku(sku);
+        String normalized = normalizeName(name);
+        return Optional.ofNullable(products.computeIfPresent(key, (k, old) -> new Product(k, normalized)));
+    }
+
+    private static String normalizeName(String name) {
+        if (name == null || name.isBlank() || name.strip().length() > 120) {
+            throw new IllegalArgumentException("Product name must contain 1–120 characters");
+        }
+        return name.strip();
     }
 
     public Optional<Product> find(String sku) {
