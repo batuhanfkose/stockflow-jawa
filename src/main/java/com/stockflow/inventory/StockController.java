@@ -1,5 +1,6 @@
 package com.stockflow.inventory;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
@@ -22,12 +23,12 @@ public class StockController {
 
     @PostMapping("/receipts")
     public Balance receive(@PathVariable("sku") String sku, @RequestBody Adjustment request) {
-        return execute(() -> new Balance(ledger.receive(sku, request.quantity())));
+        return execute(() -> new Balance(ledger.receive(sku, request.exactQuantity())));
     }
 
     @PostMapping("/issues")
     public Balance issue(@PathVariable("sku") String sku, @RequestBody Adjustment request) {
-        return execute(() -> new Balance(ledger.issue(sku, request.quantity())));
+        return execute(() -> new Balance(ledger.issue(sku, request.exactQuantity())));
     }
 
     @GetMapping("/movements")
@@ -49,6 +50,15 @@ public class StockController {
         }
     }
 
-    public record Adjustment(long quantity) {}
+    public record Adjustment(BigDecimal quantity) {
+        long exactQuantity() {
+            if (quantity == null) throw new IllegalArgumentException("Quantity is required");
+            try {
+                return quantity.longValueExact();
+            } catch (ArithmeticException e) {
+                throw new IllegalArgumentException("Quantity must be a whole number within the supported range", e);
+            }
+        }
+    }
     public record Balance(long quantity) {}
 }

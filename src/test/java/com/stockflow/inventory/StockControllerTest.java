@@ -53,4 +53,11 @@ class StockControllerTest {
     @Test void unknownProductReturnsNotFound() throws Exception {
         mvc.perform(get("/api/products/MISSING-STOCK/stock")).andExpect(status().isNotFound());
     }
+    @Test void rejectsFractionalAndOutOfRangeQuantities() throws Exception {
+        for (String body : java.util.List.of("{\"quantity\":1.5}", "{\"quantity\":9223372036854775808}")) {
+            mvc.perform(post(url + "/receipts").contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(url)).andExpect(jsonPath("$.quantity").value(0));
+    }
 }
