@@ -1,0 +1,39 @@
+package com.stockflow.inventory;
+
+import com.stockflow.product.ProductCatalog;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class StockLedgerTest {
+    private StockLedger ledger;
+
+    @BeforeEach void setup() {
+        var catalog = new ProductCatalog();
+        catalog.create("A-1", "Watch");
+        catalog.create("B-2", "Strap");
+        ledger = new StockLedger(catalog);
+    }
+
+    @Test void tracksIndependentBalancesWithNormalizedSku() {
+        assertEquals(0, ledger.quantity("a-1"));
+        assertEquals(10, ledger.receive("a-1", 10));
+        assertEquals(7, ledger.issue("A-1", 3));
+        assertEquals(0, ledger.quantity("B-2"));
+    }
+
+    @Test void rejectsInvalidOperationsWithoutChangingBalance() {
+        ledger.receive("A-1", 5);
+        assertThrows(StockLedger.InsufficientStockException.class, () -> ledger.issue("A-1", 6));
+        assertThrows(IllegalArgumentException.class, () -> ledger.receive("A-1", 0));
+        assertThrows(IllegalArgumentException.class, () -> ledger.issue("A-1", -1));
+        assertThrows(StockLedger.UnknownProductException.class, () -> ledger.quantity("MISSING"));
+        assertEquals(5, ledger.quantity("A-1"));
+    }
+
+    @Test void overflowDoesNotCorruptStock() {
+        ledger.receive("A-1", Long.MAX_VALUE);
+        assertThrows(ArithmeticException.class, () -> ledger.receive("A-1", 1));
+        assertEquals(Long.MAX_VALUE, ledger.quantity("A-1"));
+    }
+}
