@@ -55,4 +55,38 @@ class StockLedgerTest {
         assertEquals(100, ledger.history("A-1").size());
         assertEquals(6, ledger.history("A-1").getLast().balanceAfter());
     }
+    @Test void concurrentIssuesCannotOversell() throws Exception {
+        ledger.receive("A-1", 10);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(16)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 40; i++) {
+                futures.add(executor.submit(() -> {
+                    gate.await();
+                    try {
+                        ledger.issue("A-1", 1);
+                        return true;
+                    } catch (StockLedger.InsufficientStockException expected) {
+                        return false;
+                    }
+                }));
+            }
+            gate.countDown();
+            int successes = 0;
+            for (var future : futures) if (future.get(5, java.util.concurrent.TimeUnit.SECONDS)) successes++;
+            assertEquals(10, successes);
+            assertEquals(0, ledger.quantity("A-1"));
+            assertEquals(11, ledger.history("A-1").size());
+        }
+    }
+
+    @Test void concurrentReceiptsDoNotLoseUpdates() throws Exception {
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<Long>>();
+            for (int i = 0; i < 80; i++) futures.add(executor.submit(() -> ledger.receive("A-1", 1)));
+            for (var future : futures) future.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        assertEquals(80, ledger.quantity("A-1"));
+        assertEquals(80, ledger.history("A-1").size());
+    }
 }
