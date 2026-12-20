@@ -15,6 +15,8 @@ Run with Java 21: `mvn spring-boot:run`.
 - `POST /api/products/{sku}/stock/issues` — body: `{"quantity":3}`; deducts stock or returns 409 for insufficient stock.
 - `GET /api/products/{sku}/stock/movements` — up to 100 most recent successful movements, newest first, including UTC timestamp and resulting balance.
 
+- `POST /api/stock/batch-issues` — body: `{"lines":[{"sku":"W-1","quantity":2},{"sku":"W-2","quantity":1}]}`; returns a map of normalized SKUs to resulting balances. Accepts 1–100 lines. Repeated SKUs are combined before validation. If any line is invalid, refers to an unknown product or exceeds available stock, no stock or history changes. Batch operations are atomic only in this in-memory process, not persistent or idempotent.
+
 ### Example inventory lifecycle
 
 ```bash
