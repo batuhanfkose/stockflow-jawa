@@ -21,6 +21,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify free-tier configuration
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_TIER_CONFIRMED: ${{ vars.GEMINI_FREE_TIER_CONFIRMED }}
+        run: |
+          if [ "$GEMINI_FREE_TIER_CONFIRMED" != "yes" ] || [ -z "$GEMINI_API_KEY" ]; then
+            echo "Missing free-tier confirmation or Gemini secret."
+            exit 1
+          fi
       - name: Generate bounded proposal (one free-tier model call)
         env:
           GH_TOKEN: ${{ github.token }}
