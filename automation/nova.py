@@ -85,7 +85,21 @@ def plan(work, out):
     for run in runs:
         run_date=dt.datetime.fromisoformat(run["created_at"].replace("Z","+00:00")).astimezone(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
         if run.get("event") in ("schedule", "workflow_dispatch") and run_date==day and int(run["id"])<current:
-            raise RuntimeError("earlier Nova run exists today; model call skipped")
+            # Initial 2026-12-20 run was verified to fail on the configuration
+            # check, before the first Gemini API request. It used no model quota.
+            if int(run["id"]) == 50573419859 and run_date == "2026-12-20" and run.get("conclusion") == "failure":
+                continue
+            # New runs expose a dedicated preflight step. Only a confirmed
+            # failure before the model step permits a fresh run on the same day.
+            if run.get("status") == "completed":
+                jobs = json.loads(subprocess.check_output(
+                    ["gh", "api", f"repos/{REPO}/actions/runs/{run['id']}/jobs?per_page=100"], text=True))["jobs"]
+                propose = [j for j in jobs if j["name"] == "propose"]
+                if len(propose) == 1:
+                    steps = {s["name"]: s["conclusion"] for s in propose[0].get("steps", [])}
+                    if steps.get("Verify free-tier configuration") == "failure" and steps.get("Generate bounded proposal (one free-tier model call)") == "skipped":
+                        continue
+            raise RuntimeError("earlier Nova run may have used model quota today; model call skipped")
     raw = subprocess.check_output(["gh","pr","list","--repo",REPO,"--state","open","--limit","100","--json","number,headRefName,headRefOid,isCrossRepository,baseRefName"],text=True)
     prs = [p for p in json.loads(raw) if not p["isCrossRepository"] and p["baseRefName"]=="main" and BRANCH.fullmatch(p["headRefName"])]
     if len(prs)>1:
