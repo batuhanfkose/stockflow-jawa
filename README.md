@@ -1,6 +1,6 @@
 # StockFlow
 
-AI-assisted Java portfolio project for inventory and order management. Automated contributions are explicitly identified and reviewed before merging.
+StockFlow is a Java 21 and Spring Boot project for inventory and order management. Changes are reviewed and verified by Maven CI before merging.
 
 ## Roadmap
 - Java 21 and Spring Boot REST API
