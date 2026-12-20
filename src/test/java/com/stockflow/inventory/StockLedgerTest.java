@@ -104,6 +104,17 @@ class StockLedgerTest {
         assertThrows(UnsupportedOperationException.class, () -> result.clear());
     }
 
+    @Test void batchReceiptsAggregatesRepeatedSkusAndUpdatesAllBalances() {
+        var result = ledger.receiveBatch(java.util.List.of(
+                new StockLedger.ReceiptLine("a-1", 2),
+                new StockLedger.ReceiptLine("A-1", 3),
+                new StockLedger.ReceiptLine("B-2", 4)));
+        assertEquals(java.util.Map.of("A-1", 5L, "B-2", 4L), result);
+        assertEquals(5, ledger.quantity("A-1"));
+        assertEquals(4, ledger.quantity("B-2"));
+        assertThrows(UnsupportedOperationException.class, () -> result.clear());
+    }
+
     @Test void batchFailureDoesNotChangeAnyBalanceOrHistory() {
         ledger.receive("A-1", 10);
         ledger.receive("B-2", 1);
@@ -119,11 +130,27 @@ class StockLedgerTest {
         assertEquals(1, ledger.history("B-2").size());
     }
 
+    @Test void batchReceiptsFailureDoesNotChangeAnyBalanceOrHistory() {
+        ledger.receive("A-1", 10);
+        assertThrows(StockLedger.UnknownProductException.class, () -> ledger.receiveBatch(java.util.List.of(
+                new StockLedger.ReceiptLine("A-1", 5), new StockLedger.ReceiptLine("UNKNOWN", 1))));
+        assertThrows(ArithmeticException.class, () -> ledger.receiveBatch(java.util.List.of(
+                new StockLedger.ReceiptLine("A-1", Long.MAX_VALUE), new StockLedger.ReceiptLine("a-1", 1))));
+        assertEquals(10, ledger.quantity("A-1"));
+        assertEquals(1, ledger.history("A-1").size());
+    }
+
     @Test void batchRejectsInvalidLinesAndSize() {
         assertThrows(IllegalArgumentException.class, () -> ledger.issueBatch(java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> ledger.issueBatch(java.util.List.of(
                 new StockLedger.IssueLine("A-1", 0))));
         assertThrows(IllegalArgumentException.class, () -> ledger.issueBatch(java.util.Collections.nCopies(
                 101, new StockLedger.IssueLine("A-1", 1))));
+
+        assertThrows(IllegalArgumentException.class, () -> ledger.receiveBatch(java.util.List.of()));
+        assertThrows(IllegalArgumentException.class, () -> ledger.receiveBatch(java.util.List.of(
+                new StockLedger.ReceiptLine("A-1", 0))));
+        assertThrows(IllegalArgumentException.class, () -> ledger.receiveBatch(java.util.Collections.nCopies(
+                101, new StockLedger.ReceiptLine("A-1", 1))));
     }
 }

@@ -77,7 +77,33 @@ public final class StockLedger {
         return java.util.Collections.unmodifiableMap(updated);
     }
 
+    /** Applies all requested receipts together, or leaves every balance unchanged. */
+    public synchronized Map<String, Long> receiveBatch(List<ReceiptLine> lines) {
+        if (lines == null || lines.isEmpty() || lines.size() > 100) {
+            throw new IllegalArgumentException("Batch must contain 1–100 lines");
+        }
+        Map<String, Long> totals = new java.util.LinkedHashMap<>();
+        for (ReceiptLine line : lines) {
+            if (line == null) throw new IllegalArgumentException("Receipt line is required");
+            requirePositive(line.quantity());
+            String key = canonicalSku(line.sku());
+            totals.merge(key, line.quantity(), Math::addExact);
+        }
+        Map<String, Long> updated = new java.util.LinkedHashMap<>();
+        for (var entry : totals.entrySet()) {
+            long current = balances.getOrDefault(entry.getKey(), 0L);
+            long next = Math.addExact(current, entry.getValue());
+            updated.put(entry.getKey(), next);
+        }
+        // No mutations until every line has passed validation.
+        for (var entry : totals.entrySet()) {
+            record(entry.getKey(), StockMovement.Kind.RECEIPT, entry.getValue(), updated.get(entry.getKey()));
+        }
+        return java.util.Collections.unmodifiableMap(updated);
+    }
+
     public record IssueLine(String sku, long quantity) {}
+    public record ReceiptLine(String sku, long quantity) {}
 
     public synchronized List<StockMovement> history(String sku) {
         var history = movements.get(canonicalSku(sku));

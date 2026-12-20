@@ -44,6 +44,14 @@ class BatchStockControllerTest {
                 .andExpect(jsonPath("$['" + second.toUpperCase(java.util.Locale.ROOT) + "']").value(3));
     }
 
+    @Test void batchReceivesBothProducts() throws Exception {
+        mvc.perform(post("/api/stock/batch-receipts").contentType(MediaType.APPLICATION_JSON)
+                .content(payload(second, "2")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['" + first.toUpperCase(java.util.Locale.ROOT) + "']").value(13))
+                .andExpect(jsonPath("$['" + second.toUpperCase(java.util.Locale.ROOT) + "']").value(7));
+    }
+
     @Test void invalidOrInsufficientBatchKeepsOriginalBalances() throws Exception {
         mvc.perform(post("/api/stock/batch-issues").contentType(MediaType.APPLICATION_JSON)
                 .content(payload(second, "6"))).andExpect(status().isConflict());
