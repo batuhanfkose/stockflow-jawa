@@ -3,14 +3,36 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '37 23 * * *' # 08:37 JST
+    - cron: '17 0 * * *' # 09:17 JST; backup if the first run was missed
 permissions:
   contents: read
 concurrency:
   group: nova-daily-development
   cancel-in-progress: false
 jobs:
-  propose:
+  guard:
     if: github.ref == 'refs/heads/main' && vars.NOVA_AUTOMATION_ENABLED == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check daily model slot (no Gemini call)
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          allowed=$(python3 automation/nova.py allowed)
+          echo "allowed=$allowed" >> "$GITHUB_OUTPUT"
+  propose:
+    needs: guard
+    if: needs.guard.outputs.allowed == 'yes'
     permissions:
       contents: read
       actions: read
