@@ -1,0 +1,2 @@
+# Exclude ancillary development tooling from application language statistics.
+automation/** linguist-detectable=false
