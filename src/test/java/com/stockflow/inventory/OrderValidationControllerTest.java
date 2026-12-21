@@ -61,4 +61,19 @@ class OrderValidationControllerTest {
         org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
         org.junit.jupiter.api.Assertions.assertEquals(1, ledger.history(first).size());
     }
+
+    @Test void rejectsUnknownProduct() throws Exception {
+        String payload = "{\"lines\":[{\"sku\":\"MISSING-" + java.util.UUID.randomUUID().toString().substring(0, 16) + "\",\"quantity\":1}]}";
+        mvc.perform(post("/api/orders/validate").contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test void rejectsFractionalQuantityAndEmptyOrder() throws Exception {
+        String payload = "{\"lines\":[{\"sku\":\"" + first + "\",\"quantity\":1.5}]}";
+        mvc.perform(post("/api/orders/validate").contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/orders/validate").contentType(MediaType.APPLICATION_JSON).content("{\"lines\":[]}"))
+                .andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
+    }
 }
