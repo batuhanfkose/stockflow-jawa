@@ -46,4 +46,11 @@ class OrderValidationControllerTest {
 
         org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
     }
+
+    @Test void rejectsAggregateQuantityOverflow() throws Exception {
+        String payload = "{\"lines\":[{\"sku\":\"" + first + "\",\"quantity\":9223372036854775807},{\"sku\":\"" + first + "\",\"quantity\":1}]}";
+        mvc.perform(post("/api/orders/validate").contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
+    }
 }
