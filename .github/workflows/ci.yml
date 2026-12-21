@@ -15,4 +15,5 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - run: python3 -m unittest discover -s automation -p 'test_*.py'
       - run: mvn -B verify
