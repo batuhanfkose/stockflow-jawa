@@ -113,7 +113,10 @@ jobs:
         with:
           path: work
           persist-credentials: true
-      - name: Publish 5-10 individually tested commits (never execute generated code here)
+      - name: Count validated batch
+        id: batch
+        run: echo "count=$(python3 control/automation/nova.py count proposal/nova-proposal.json)" >> "$GITHUB_OUTPUT"
+      - name: Publish ${{ steps.batch.outputs.count }} individually tested commits
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
