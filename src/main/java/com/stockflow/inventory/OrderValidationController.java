@@ -1,6 +1,5 @@
 package com.stockflow.inventory;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -34,6 +33,8 @@ public class OrderValidationController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found", e);
         } catch (StockLedger.InsufficientStockException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient stock for order fulfillment", e);
+        } catch (ArithmeticException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Order quantity exceeds supported range", e);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
