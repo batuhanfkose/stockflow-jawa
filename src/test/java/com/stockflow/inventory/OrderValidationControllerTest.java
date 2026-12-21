@@ -53,4 +53,12 @@ class OrderValidationControllerTest {
                 .andExpect(status().isConflict());
         org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
     }
+
+    @Test void aggregatesDuplicateSkuLinesBeforeCheckingAvailability() throws Exception {
+        String payload = "{\"lines\":[{\"sku\":\"" + first + "\",\"quantity\":6},{\"sku\":\"" + first + "\",\"quantity\":5}]}";
+        mvc.perform(post("/api/orders/validate").contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
+        org.junit.jupiter.api.Assertions.assertEquals(1, ledger.history(first).size());
+    }
 }
