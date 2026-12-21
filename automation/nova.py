@@ -74,11 +74,7 @@ class RejectRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         raise RuntimeError("unexpected Gemini redirect")
 
-def plan(work, out):
-    if os.environ.get("GEMINI_FREE_TIER_CONFIRMED") != "yes" or not os.environ.get("GEMINI_API_KEY"):
-        raise RuntimeError("free-tier confirmation or Gemini secret missing")
-    if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
-        raise RuntimeError("automatic model reruns disabled")
+def daily_allowed():
     day = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
     runs=json.loads(subprocess.check_output(["gh","api","repos/"+REPO+"/actions/workflows/nova-daily.yml/runs?per_page=100"],text=True))["workflow_runs"]
     current=int(os.environ["GITHUB_RUN_ID"])
@@ -99,7 +95,17 @@ def plan(work, out):
                     steps = {s["name"]: s["conclusion"] for s in propose[0].get("steps", [])}
                     if steps.get("Verify free-tier configuration") == "failure" and steps.get("Generate bounded proposal (one free-tier model call)") == "skipped":
                         continue
-            raise RuntimeError("earlier Nova run may have used model quota today; model call skipped")
+            return False
+    return True
+
+def plan(work, out):
+    if os.environ.get("GEMINI_FREE_TIER_CONFIRMED") != "yes" or not os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError("free-tier confirmation or Gemini secret missing")
+    if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
+        raise RuntimeError("automatic model reruns disabled")
+    if not daily_allowed():
+        raise RuntimeError("earlier Nova run may have used model quota today; model call skipped")
+    day = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
     raw = subprocess.check_output(["gh","pr","list","--repo",REPO,"--state","open","--limit","100","--json","number,headRefName,headRefOid,isCrossRepository,baseRefName"],text=True)
     prs = [p for p in json.loads(raw) if not p["isCrossRepository"] and p["baseRefName"]=="main" and BRANCH.fullmatch(p["headRefName"])]
     if len(prs)>1:
@@ -145,7 +151,8 @@ def plan(work, out):
 
 if __name__=="__main__":
     command,*args=sys.argv[1:]
-    if command=="plan": plan(*args)
+    if command=="allowed": print("yes" if daily_allowed() else "no")
+    elif command=="plan": plan(*args)
     elif command=="apply": apply(args[0],read_bundle(args[1]))
     elif command=="base": print(read_bundle(args[0])["base"])
     elif command=="branch": print(read_bundle(args[0])["branch"])
