@@ -1,5 +1,7 @@
 # StockFlow
 
+[![Java CI](https://github.com/batuhanfkose/stockflow-jawa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/batuhanfkose/stockflow-jawa/actions/workflows/ci.yml)
+
 A Java 21 / Spring Boot application for exploring inventory and order management.
 
 **Status:** Early development — Spring Boot application scaffold and context test. Inventory APIs and database persistence are planned, not implemented yet.
@@ -26,6 +28,10 @@ Run the test suite: `mvn verify`.
 - REST endpoints and PostgreSQL migrations
 - Transactional order fulfillment and concurrency tests
 - Authentication, audit logging and API documentation
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) for local checks and pull request expectations.
 
 ## 日本語
 
