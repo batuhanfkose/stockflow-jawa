@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: '37 23 * * *' # 08:37 JST
     - cron: '17 0 * * *' # 09:17 JST; backup if the first run was missed
+    - cron: '17 3 * * *' # 12:17 JST; delayed schedule recovery
+    - cron: '17 6 * * *' # 15:17 JST; delayed schedule recovery
+    - cron: '17 9 * * *' # 18:17 JST; last recovery opportunity
 permissions:
   contents: read
 concurrency:
