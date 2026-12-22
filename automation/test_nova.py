@@ -52,10 +52,15 @@ class BatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "0 commits"):
             nova.validate(self.bundle)
 
-    def test_implementation_without_tests_rejected(self):
+    def test_implementation_only_batch_accepted_for_maven_verification(self):
         self.bundle["commits"] = self.bundle["commits"][:1]
-        with self.assertRaisesRegex(ValueError, "both implementation and tests"):
-            nova.validate(self.bundle)
+        nova.apply(self.root, nova.validate(self.bundle))
+        self.assertEqual(nova.git(self.root, "rev-list", "--count", self.bundle["base"]+"..HEAD"), "1")
+
+    def test_test_only_batch_accepted(self):
+        self.bundle["commits"] = self.bundle["commits"][-1:]
+        nova.apply(self.root, nova.validate(self.bundle))
+        self.assertEqual(nova.git(self.root, "rev-list", "--count", self.bundle["base"]+"..HEAD"), "1")
 
     def test_unchanged_file_rejected(self):
         self.bundle["commits"][1]["files"] = copy.deepcopy(self.bundle["commits"][0]["files"])
