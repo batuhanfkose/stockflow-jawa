@@ -113,7 +113,7 @@ def generate_json(request):
         except urllib.error.HTTPError as error:
             code = error.code
             error.close()
-            if code == 503 and attempt == 0:
+            if code == 503 and attempt == 0 and os.environ.get("GITHUB_EVENT_NAME") != "push":
                 print("nova_gemini_transient (HTTP 503); retrying once after 20 seconds", flush=True)
                 time.sleep(20)
                 continue
@@ -132,9 +132,16 @@ def daily_allowed():
     day = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
     runs=json.loads(subprocess.check_output(["gh","api","repos/"+REPO+"/actions/workflows/nova-daily.yml/runs?per_page=100"],text=True))["workflow_runs"]
     current=int(os.environ["GITHUB_RUN_ID"])
+    # Explicitly requested, one-time recovery for today's failed model run.
+    recovery = os.environ.get("GITHUB_EVENT_NAME") == "push"
+    if recovery and (day != "2026-12-22" or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"):
+        return False
+    recovered_target = False
     for run in runs:
         run_date=dt.datetime.fromisoformat(run["created_at"].replace("Z","+00:00")).astimezone(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
-        if run.get("event") in ("schedule", "workflow_dispatch") and run_date==day and int(run["id"])<current:
+        if run.get("event") in ("schedule", "workflow_dispatch", "push") and run.get("head_branch") == "main" and run_date==day and int(run["id"])<current:
+            if run.get("event") == "push":
+                return False
             # Initial 2026-12-20 run was verified to fail on the configuration
             # check, before the first Gemini API request. It used no model quota.
             if int(run["id"]) == 50573419859 and run_date == "2026-12-20" and run.get("conclusion") == "failure":
@@ -147,10 +154,13 @@ def daily_allowed():
                 propose = [j for j in jobs if j["name"] == "propose"]
                 if len(propose) == 1:
                     steps = {s["name"]: s["conclusion"] for s in propose[0].get("steps", [])}
+                    if recovery and int(run["id"]) == 50968879917 and run.get("conclusion") == "failure" and steps.get("Generate bounded proposal (one free-tier model call)") == "failure" and all(any(j["name"] == name and j.get("conclusion") == "skipped" for j in jobs) for name in ("test", "publish")):
+                        recovered_target = True
+                        continue
                     if steps.get("Verify free-tier configuration") == "failure" and any(steps.get(name) == "skipped" for name in ("Generate bounded proposal (one free-tier model call)", "Generate bounded proposal (free-tier, max one 503 retry)")):
                         continue
             return False
-    return True
+    return recovered_target if recovery else True
 
 def plan(work, out):
     if os.environ.get("GEMINI_FREE_TIER_CONFIRMED") != "yes" or not os.environ.get("GEMINI_API_KEY"):
