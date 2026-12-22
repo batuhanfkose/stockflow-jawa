@@ -54,7 +54,9 @@ public class StockController {
         long exactQuantity() {
             if (quantity == null) throw new IllegalArgumentException("Quantity is required");
             try {
-                return quantity.longValueExact();
+                long val = quantity.longValueExact();
+                if (val <= 0) throw new IllegalArgumentException("Quantity must be positive");
+                return val;
             } catch (ArithmeticException e) {
                 throw new IllegalArgumentException("Quantity must be a whole number within the supported range", e);
             }
