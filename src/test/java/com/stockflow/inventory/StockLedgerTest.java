@@ -190,4 +190,27 @@ class StockLedgerTest {
         assertEquals(1, ledger.history("A-1").size());
         assertEquals(1, ledger.history("B-2").size());
     }
+
+    @Test void competingBatchesNeverPartiallyIssueStock() throws Exception {
+        ledger.receive("A-1", 10);
+        ledger.receive("B-2", 5);
+        var lines = java.util.List.of(new StockLedger.IssueLine("A-1", 1),
+                new StockLedger.IssueLine("B-2", 1));
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 20; i++) {
+                futures.add(executor.submit(() -> {
+                    try { ledger.issueBatch(lines); return true; }
+                    catch (StockLedger.InsufficientStockException expected) { return false; }
+                }));
+            }
+            int successes = 0;
+            for (var future : futures) if (future.get(5, java.util.concurrent.TimeUnit.SECONDS)) successes++;
+            assertEquals(5, successes);
+        }
+        assertEquals(5, ledger.quantity("A-1"));
+        assertEquals(0, ledger.quantity("B-2"));
+        assertEquals(6, ledger.history("A-1").size());
+        assertEquals(6, ledger.history("B-2").size());
+    }
 }
