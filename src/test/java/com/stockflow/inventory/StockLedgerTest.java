@@ -179,4 +179,15 @@ class StockLedgerTest {
         assertEquals(1, ledger.history("A-1").size());
         assertEquals(1, ledger.history("B-2").size());
     }
+
+    @Test void orderValidationCombinesAliasesWithoutRecordingMovements() {
+        ledger.receive("A-1", 10);
+        ledger.receive("B-2", 8);
+        ledger.validateIssueBatch(java.util.List.of(new StockLedger.IssueLine("a-1", 3),
+                new StockLedger.IssueLine("A-1", 7), new StockLedger.IssueLine("B-2", 8)));
+        assertEquals(10, ledger.quantity("A-1"));
+        assertEquals(8, ledger.quantity("B-2"));
+        assertEquals(1, ledger.history("A-1").size());
+        assertEquals(1, ledger.history("B-2").size());
+    }
 }
