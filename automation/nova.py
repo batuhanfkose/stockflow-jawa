@@ -7,6 +7,8 @@ import re
 import subprocess
 import sys
 import urllib.request
+import urllib.error
+import time
 
 REPO = "batuhanfkose/stockflow-jawa"
 JAVA = re.compile(r"src/(main|test)/java/com/stockflow/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.java")
@@ -101,6 +103,31 @@ class RejectRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         raise RuntimeError("unexpected Gemini redirect")
 
+def generate_json(request):
+    """One generation request; retry once only after an explicit HTTP 503."""
+    opener = urllib.request.build_opener(RejectRedirect())
+    for attempt in range(2):
+        try:
+            with opener.open(request, timeout=60) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            code = error.code
+            error.close()
+            if code == 503 and attempt == 0:
+                print("nova_gemini_transient (HTTP 503); retrying once after 20 seconds", flush=True)
+                time.sleep(20)
+                continue
+            reason = {400: "invalid_request", 401: "access", 403: "access",
+                      404: "model_unavailable", 429: "quota",
+                      503: "transient"}.get(code, "http_error")
+            raise RuntimeError(f"nova_gemini_{reason} (HTTP {code}); no further retry") from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise RuntimeError("nova_gemini_network_uncertain; no automatic retry") from None
+        except (ValueError, UnicodeError):
+            raise RuntimeError("nova_gemini_invalid_response; no automatic retry") from None
+        except Exception:
+            raise RuntimeError("nova_gemini_unexpected; no automatic retry") from None
+
 def daily_allowed():
     day = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
     runs=json.loads(subprocess.check_output(["gh","api","repos/"+REPO+"/actions/workflows/nova-daily.yml/runs?per_page=100"],text=True))["workflow_runs"]
@@ -120,7 +147,7 @@ def daily_allowed():
                 propose = [j for j in jobs if j["name"] == "propose"]
                 if len(propose) == 1:
                     steps = {s["name"]: s["conclusion"] for s in propose[0].get("steps", [])}
-                    if steps.get("Verify free-tier configuration") == "failure" and steps.get("Generate bounded proposal (one free-tier model call)") == "skipped":
+                    if steps.get("Verify free-tier configuration") == "failure" and any(steps.get(name) == "skipped" for name in ("Generate bounded proposal (one free-tier model call)", "Generate bounded proposal (free-tier, max one 503 retry)")):
                         continue
             return False
     return True
@@ -164,11 +191,7 @@ def plan(work, out):
         raise ValueError("model not allowlisted")
     body={"systemInstruction":{"parts":[{"text":prompt}]},"contents":[{"parts":[{"text":json.dumps(context)}]}],"generationConfig":{"maxOutputTokens":24576,"responseMimeType":"application/json"}}
     req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",data=json.dumps(body).encode(),headers={"Content-Type":"application/json","x-goog-api-key":os.environ["GEMINI_API_KEY"]},method="POST")
-    try:
-        with urllib.request.build_opener(RejectRedirect()).open(req,timeout=60) as res:
-            data=json.load(res)
-    except Exception:
-        raise RuntimeError("Gemini request failed; no automatic retry") from None
+    data=generate_json(req)
     candidate=data["candidates"][0]
     if candidate.get("finishReason")!="STOP":
         raise RuntimeError("incomplete Gemini response")
