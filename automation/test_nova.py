@@ -36,9 +36,25 @@ class BatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             nova.validate(self.bundle)
 
-    def test_short_batch_rejected(self):
-        self.bundle["commits"].pop()
-        with self.assertRaises(ValueError):
+    def test_short_batch_accepted_with_implementation_and_test(self):
+        self.bundle["commits"] = [self.bundle["commits"][0], self.bundle["commits"][-1]]
+        nova.apply(self.root, nova.validate(self.bundle))
+        self.assertEqual(nova.git(self.root, "rev-list", "--count", self.bundle["base"]+"..HEAD"), "2")
+
+    def test_single_commit_accepted_with_implementation_and_test(self):
+        self.bundle["commits"] = [{"message": "fix: verified behavior", "files": [
+            self.bundle["commits"][0]["files"][0], self.bundle["commits"][-1]["files"][0]]}]
+        nova.apply(self.root, nova.validate(self.bundle))
+        self.assertEqual(nova.git(self.root, "rev-list", "--count", self.bundle["base"]+"..HEAD"), "1")
+
+    def test_empty_batch_rejected(self):
+        self.bundle["commits"] = []
+        with self.assertRaisesRegex(ValueError, "0 commits"):
+            nova.validate(self.bundle)
+
+    def test_implementation_without_tests_rejected(self):
+        self.bundle["commits"] = self.bundle["commits"][:1]
+        with self.assertRaisesRegex(ValueError, "both implementation and tests"):
             nova.validate(self.bundle)
 
     def test_unchanged_file_rejected(self):
