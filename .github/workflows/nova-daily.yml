@@ -55,7 +55,7 @@ jobs:
             echo "Missing free-tier confirmation or Gemini secret."
             exit 1
           fi
-      - name: Generate bounded proposal (one free-tier model call)
+      - name: Generate bounded proposal (free-tier, max one 503 retry)
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
