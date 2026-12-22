@@ -168,4 +168,15 @@ class StockLedgerTest {
         assertEquals(1, reads.get());
         assertEquals(7, ledger.quantity("A-1"));
     }
+
+    @Test void receiptOverflowOnSecondSkuLeavesFirstSkuUntouched() {
+        ledger.receive("A-1", 10);
+        ledger.receive("B-2", Long.MAX_VALUE);
+        assertThrows(ArithmeticException.class, () -> ledger.receiveBatch(java.util.List.of(
+                new StockLedger.ReceiptLine("A-1", 5), new StockLedger.ReceiptLine("B-2", 1))));
+        assertEquals(10, ledger.quantity("A-1"));
+        assertEquals(Long.MAX_VALUE, ledger.quantity("B-2"));
+        assertEquals(1, ledger.history("A-1").size());
+        assertEquals(1, ledger.history("B-2").size());
+    }
 }
