@@ -62,4 +62,16 @@ class BatchStockControllerTest {
         org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
         org.junit.jupiter.api.Assertions.assertEquals(5, ledger.quantity(second));
     }
+
+    @Test void malformedBatchLinesAreRejectedBeforeAnyMutation() throws Exception {
+        for (String bad : java.util.List.of("{\"lines\":[null]}", "{\"lines\":[{\"sku\":\"" + first + "\"}]}")) {
+            mvc.perform(post("/api/stock/batch-issues").contentType(MediaType.APPLICATION_JSON)
+                    .content(bad)).andExpect(status().isBadRequest());
+            mvc.perform(post("/api/stock/batch-receipts").contentType(MediaType.APPLICATION_JSON)
+                    .content(bad)).andExpect(status().isBadRequest());
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(10, ledger.quantity(first));
+        org.junit.jupiter.api.Assertions.assertEquals(5, ledger.quantity(second));
+        org.junit.jupiter.api.Assertions.assertEquals(1, ledger.history(first).size());
+    }
 }
