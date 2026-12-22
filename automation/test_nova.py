@@ -82,7 +82,7 @@ class GeminiFailureTests(unittest.TestCase):
                 delay.assert_not_called()
 
     def test_explicit_503_retries_once(self):
-        with patch("nova.urllib.request.build_opener") as opener, patch("nova.time.sleep") as delay:
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME": "schedule"}), patch("nova.urllib.request.build_opener") as opener, patch("nova.time.sleep") as delay:
             opener.return_value.open.side_effect = [self.http_error(503), self.http_error(503)]
             with self.assertRaisesRegex(RuntimeError, "nova_gemini_transient"):
                 nova.generate_json(object())
