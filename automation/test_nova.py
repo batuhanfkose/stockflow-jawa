@@ -51,5 +51,36 @@ class BatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             nova.validate(self.bundle)
 
+class GeminiFailureTests(unittest.TestCase):
+    def http_error(self, code):
+        return nova.urllib.error.HTTPError("https://example.invalid", code, "SECRET-DATA", {}, None)
+
+    def test_access_quota_and_invalid_request_do_not_retry(self):
+        for code, reason in ((400, "invalid_request"), (401, "access"), (403, "access"), (404, "model_unavailable"), (429, "quota"), (500, "http_error")):
+            with self.subTest(code=code), patch("nova.urllib.request.build_opener") as opener, patch("nova.time.sleep") as delay:
+                opener.return_value.open.side_effect = self.http_error(code)
+                with self.assertRaisesRegex(RuntimeError, f"nova_gemini_{reason} \\(HTTP {code}\\)") as raised:
+                    nova.generate_json(object())
+                self.assertNotIn("SECRET-DATA", str(raised.exception))
+                self.assertEqual(opener.return_value.open.call_count, 1)
+                delay.assert_not_called()
+
+    def test_explicit_503_retries_once(self):
+        with patch("nova.urllib.request.build_opener") as opener, patch("nova.time.sleep") as delay:
+            opener.return_value.open.side_effect = [self.http_error(503), self.http_error(503)]
+            with self.assertRaisesRegex(RuntimeError, "nova_gemini_transient"):
+                nova.generate_json(object())
+            self.assertEqual(opener.return_value.open.call_count, 2)
+            delay.assert_called_once_with(20)
+
+    def test_uncertain_network_failure_does_not_retry(self):
+        with patch("nova.urllib.request.build_opener") as opener, patch("nova.time.sleep") as delay:
+            opener.return_value.open.side_effect = nova.urllib.error.URLError("SECRET-DATA")
+            with self.assertRaisesRegex(RuntimeError, "nova_gemini_network_uncertain") as raised:
+                nova.generate_json(object())
+            self.assertNotIn("SECRET-DATA", str(raised.exception))
+            self.assertEqual(opener.return_value.open.call_count, 1)
+            delay.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
