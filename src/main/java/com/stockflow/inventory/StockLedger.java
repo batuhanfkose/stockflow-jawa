@@ -52,7 +52,7 @@ public final class StockLedger {
         return updated;
     }
 
-    public synchronized void validateIssueBatch(List<IssueLine> lines) {
+    private Map<String, Long> validatedIssueTotals(List<IssueLine> lines) {
         if (lines == null || lines.isEmpty() || lines.size() > 100) {
             throw new IllegalArgumentException("Batch must contain 1–100 lines");
         }
@@ -67,16 +67,16 @@ public final class StockLedger {
             long current = balances.getOrDefault(entry.getKey(), 0L);
             if (entry.getValue() > current) throw new InsufficientStockException();
         }
+        return totals;
+    }
+
+    public synchronized void validateIssueBatch(List<IssueLine> lines) {
+        validatedIssueTotals(lines);
     }
 
     /** Applies all requested issues together, or leaves every balance unchanged. */
     public synchronized Map<String, Long> issueBatch(List<IssueLine> lines) {
-        validateIssueBatch(lines);
-        Map<String, Long> totals = new java.util.LinkedHashMap<>();
-        for (IssueLine line : lines) {
-            String key = canonicalSku(line.sku());
-            totals.merge(key, line.quantity(), Math::addExact);
-        }
+        Map<String, Long> totals = validatedIssueTotals(lines);
         Map<String, Long> updated = new java.util.LinkedHashMap<>();
         for (var entry : totals.entrySet()) {
             long current = balances.getOrDefault(entry.getKey(), 0L);

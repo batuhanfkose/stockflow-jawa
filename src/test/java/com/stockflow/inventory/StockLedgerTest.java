@@ -153,4 +153,19 @@ class StockLedgerTest {
         assertThrows(IllegalArgumentException.class, () -> ledger.receiveBatch(java.util.Collections.nCopies(
                 101, new StockLedger.ReceiptLine("A-1", 1))));
     }
+
+    @Test void batchIssueReadsEachInputLineOnlyOnce() {
+        ledger.receive("A-1", 10);
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var lines = new java.util.AbstractList<StockLedger.IssueLine>() {
+            @Override public int size() { return 1; }
+            @Override public StockLedger.IssueLine get(int index) {
+                if (index != 0) throw new IndexOutOfBoundsException(index);
+                return new StockLedger.IssueLine("A-1", reads.incrementAndGet() == 1 ? 3 : 20);
+            }
+        };
+        assertEquals(java.util.Map.of("A-1", 7L), ledger.issueBatch(lines));
+        assertEquals(1, reads.get());
+        assertEquals(7, ledger.quantity("A-1"));
+    }
 }
