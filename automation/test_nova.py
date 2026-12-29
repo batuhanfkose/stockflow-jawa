@@ -72,6 +72,47 @@ class BatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             nova.validate(self.bundle)
 
+class EmptyProposalTests(unittest.TestCase):
+    PATH = "src/main/java/com/stockflow/A.java"
+
+    def run_plan(self, commits):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp) / "work"
+            root.mkdir()
+            nova.git(root, "init", "-q")
+            target = root / self.PATH
+            target.parent.mkdir(parents=True)
+            target.write_text("class A {}\n")
+            nova.git(root, "add", ".")
+            nova.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "initial")
+            out, output = pathlib.Path(temp) / "proposal.json", pathlib.Path(temp) / "output"
+            answer = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": nova.json.dumps({"summary": "feat: x", "commits": commits})}]}}]}
+            real = nova.subprocess.check_output
+            env = {"GEMINI_FREE_TIER_CONFIRMED": "yes", "GEMINI_API_KEY": "k", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(output)}
+            with patch.dict("os.environ", env), patch("nova.daily_allowed", return_value=True), patch("nova.generate_json", return_value=answer) as call, \
+                    patch("nova.subprocess.check_output", side_effect=lambda cmd, **kw: "[]" if cmd[0] == "gh" else real(cmd, **kw)):
+                nova.plan(str(root), str(out))
+            self.assertEqual(call.call_count, 1)
+            return output.read_text().strip(), nova.read_bundle(out)["commits"] if out.exists() else None
+
+    def commit(self, content, path=PATH):
+        return {"message": "fix: real change", "files": [{"path": path, "content": content}]}
+
+    def test_empty_proposal_is_a_clean_outcome(self):
+        self.assertEqual(self.run_plan([]), ("result=none", None))
+
+    def test_only_noop_commits_is_a_clean_outcome(self):
+        self.assertEqual(self.run_plan([self.commit("class A {}\n"), self.commit("class A  { }\n")]), ("result=none", None))
+
+    def test_noop_commit_does_not_discard_real_work(self):
+        result, commits = self.run_plan([self.commit("class A {}\n"), self.commit("class A { int x; }\n"), self.commit("class A { int x; }\n")])
+        self.assertEqual((result, len(commits)), ("result=change", 1))
+
+    def test_malformed_proposal_still_fails(self):
+        for bad in ("text", [{"message": "fix: x"}], [self.commit("x", "pom.xml")]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.run_plan(bad)
+
 class GeminiFailureTests(unittest.TestCase):
     def http_error(self, code):
         return nova.urllib.error.HTTPError("https://example.invalid", code, "SECRET-DATA", {}, None)
