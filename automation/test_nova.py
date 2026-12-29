@@ -162,7 +162,7 @@ class CopilotTests(unittest.TestCase):
 
     def stub(self, body, **quota):
         quota = {"isUnlimitedEntitlement": False, "remainingPercentage": 80, "overage": 0, "overageAllowedWithExhaustedQuota": False, **quota}
-        answer = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"quotaSnapshots": {"premium_interactions": quota}}})
+        answer = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"quotaSnapshots": {"chat": quota, "premium_interactions": {**quota, "remainingPercentage": 0, "hasQuota": False}}}})
         path = self.temp / "bin/copilot"
         path.write_text(f"""#!/bin/sh
 if [ "$1" = --headless ]; then printf 'Content-Length: {len(answer)}\\r\\n\\r\\n%s' '{answer}'; exec sleep 5; fi

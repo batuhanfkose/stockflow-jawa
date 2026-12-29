@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import subprocess
+import contextlib
 import shutil
 import sys
 import tempfile
@@ -102,11 +103,14 @@ def copilot_allowance(env, cwd):
         if not quotas:
             raise ValueError("no quota")
         paid = any(q["overageAllowedWithExhaustedQuota"] or q["overage"] > 0 for q in quotas)
-        left = min(100 if q["isUnlimitedEntitlement"] else q["remainingPercentage"] for q in quotas)
+        # Copilot Free reports an empty premium_interactions entry; its allowance is under chat.
+        left = min(100 if q["isUnlimitedEntitlement"] else q["remainingPercentage"] for q in quotas if q.get("hasQuota", True))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise CopilotUnavailable("copilot_quota_unreadable") from None
     finally:
-        guard.cancel(); process.kill(); process.wait(); process.stdin.close(); process.stdout.close()
+        guard.cancel(); process.kill(); process.wait(); process.stdout.close()
+        with contextlib.suppress(OSError):  # unsent bytes when the CLI exits at once
+            process.stdin.close()
     if paid:
         raise CopilotUnavailable("copilot_paid_usage_enabled")
     if left < 10:
