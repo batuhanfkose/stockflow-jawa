@@ -42,6 +42,8 @@ jobs:
       pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      result: ${{ steps.plan.outputs.result }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,18 +58,24 @@ jobs:
             exit 1
           fi
       - name: Generate bounded proposal (free-tier, max one 503 retry)
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_FREE_TIER_CONFIRMED: ${{ vars.GEMINI_FREE_TIER_CONFIRMED }}
         run: python3 automation/nova.py plan . /tmp/nova-proposal.json
+      - name: Record no suitable change
+        if: steps.plan.outputs.result == 'none'
+        run: echo "No suitable change was proposed today; no commit was created." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.result == 'change'
         with:
           name: nova-proposal
           path: /tmp/nova-proposal.json
           retention-days: 1
   test:
     needs: propose
+    if: needs.propose.outputs.result == 'change'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
