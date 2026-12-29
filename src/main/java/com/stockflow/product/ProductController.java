@@ -19,6 +19,7 @@ public class ProductController {
     @PostMapping
     public ResponseEntity<Product> create(@RequestBody CreateProductRequest request) {
         try {
+            if (request == null) throw new IllegalArgumentException("Request body is required");
             Product product = catalog.create(request.sku(), request.name());
             return ResponseEntity.created(URI.create("/api/products/" + product.sku())).body(product);
         } catch (ProductCatalog.DuplicateSkuException e) {
@@ -31,6 +32,7 @@ public class ProductController {
     @GetMapping("/{sku}")
     public Product find(@PathVariable("sku") String sku) {
         try {
+            if (sku == null || sku.isBlank()) throw new IllegalArgumentException("SKU is required");
             return catalog.find(sku)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         } catch (IllegalArgumentException e) {
@@ -41,6 +43,8 @@ public class ProductController {
     @PutMapping("/{sku}")
     public Product rename(@PathVariable("sku") String sku, @RequestBody RenameProductRequest request) {
         try {
+            if (sku == null || sku.isBlank()) throw new IllegalArgumentException("SKU is required");
+            if (request == null) throw new IllegalArgumentException("Request body is required");
             return catalog.rename(sku, request.name())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
         } catch (IllegalArgumentException e) {

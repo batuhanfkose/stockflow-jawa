@@ -18,22 +18,32 @@ public class StockController {
 
     @GetMapping
     public Balance balance(@PathVariable("sku") String sku) {
+        validateSku(sku);
         return execute(() -> new Balance(ledger.quantity(sku)));
     }
 
     @PostMapping("/receipts")
     public Balance receive(@PathVariable("sku") String sku, @RequestBody Adjustment request) {
+        validateSku(sku);
         return execute(() -> new Balance(ledger.receive(sku, request.exactQuantity())));
     }
 
     @PostMapping("/issues")
     public Balance issue(@PathVariable("sku") String sku, @RequestBody Adjustment request) {
+        validateSku(sku);
         return execute(() -> new Balance(ledger.issue(sku, request.exactQuantity())));
     }
 
     @GetMapping("/movements")
     public List<StockMovement> movements(@PathVariable("sku") String sku) {
+        validateSku(sku);
         return execute(() -> ledger.history(sku));
+    }
+
+    private static void validateSku(String sku) {
+        if (sku == null || sku.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SKU is required");
+        }
     }
 
     private static <T> T execute(Supplier<T> action) {
