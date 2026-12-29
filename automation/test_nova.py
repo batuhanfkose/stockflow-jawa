@@ -247,6 +247,53 @@ echo 'Done. {{"message": "fix: guard stock", "summary": "Guards stock"}}'""")
         self.stub("echo quota >&2; exit 1")
         self.assertEqual(self.plan("copilot"), ("feat: gemini change", 1))
 
+class ProveFixTests(unittest.TestCase):
+    """A stub `mvn` fails the regression test while the old source is present, like a real bug would."""
+    MAIN, TEST = "src/main/java/com/stockflow/A.java", "src/test/java/com/stockflow/ATest.java"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        self.temp = pathlib.Path(temp.name); self.root = self.temp / "repo"; (self.temp / "bin").mkdir()
+        (self.root / self.MAIN).parent.mkdir(parents=True); (self.root / self.MAIN).write_text("class A { int old; }\n")
+        nova.git(self.root, "init", "-q"); nova.git(self.root, "add", ".")
+        nova.git(self.root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "initial")
+        env = patch.dict(os.environ, {"PATH": f"{self.temp / 'bin'}:{os.environ['PATH']}"}); env.start(); self.addCleanup(env.stop)
+
+    def verify(self, on_old, message="fix: guard stock", files=("MAIN", "TEST")):
+        mvn = self.temp / "bin/mvn"
+        mvn.write_text(f"""#!/bin/sh
+echo "$@" >> {self.temp}/calls
+grep -q old {self.MAIN} || exit 0
+{on_old}
+"""); mvn.chmod(0o755)
+        content = {"MAIN": "class A { int fresh; }\n", "TEST": "class ATest { }\n"}
+        nova.apply(self.root, nova.validate({"base": nova.git(self.root, "rev-parse", "HEAD"), "branch": "nova/test", "pr": 0, "summary": message,
+            "commits": [{"message": message, "files": [{"path": getattr(self, f), "content": content[f]} for f in files]}]}), verify=True)
+        return (self.temp / "calls").read_text().splitlines()
+
+    FAILS = """mkdir -p target/surefire-reports
+echo '<testcase name="x" classname="com.stockflow.ATest"><failure/></testcase>' > target/surefire-reports/TEST-a.xml; exit 1"""
+
+    def test_fix_whose_test_fails_on_old_code_is_accepted(self):
+        calls = self.verify(self.FAILS)
+        self.assertEqual(len(calls), 2); self.assertIn("-Dtest=ATest", calls[1])
+        self.assertEqual(nova.git(self.root, "status", "--porcelain"), "")
+
+    def test_fix_whose_test_passes_on_old_code_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "also passes without"):
+            self.verify("exit 0")
+
+    def test_fix_whose_test_cannot_run_on_old_code_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "does not run"):
+            self.verify("exit 1")
+
+    def test_fix_without_a_test_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "without a regression test"):
+            self.verify("exit 0", files=("MAIN",))
+
+    def test_other_commit_types_are_not_affected(self):
+        self.assertEqual(len(self.verify("exit 0", "refactor: tidy stock", ("MAIN",))), 1)
+
 class HelpTests(unittest.TestCase):
     def note(self, body, code=0):
         with patch("nova.subprocess.run", return_value=nova.subprocess.CompletedProcess([], code, body, "")):
