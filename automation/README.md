@@ -12,6 +12,10 @@ Set repository variable NOVA_ENGINE=copilot and add Actions secret COPILOT_REQUE
 
 The pinned Copilot CLI edits a disposable clone. It has file tools only (no shell, URL, MCP or memory tools), no repository token and no Gemini key, and is capped at 30 AI credits per run (a soft cap). Its diff passes the same path, secret and size validation, the same Maven job and the same publishing job as a Gemini proposal. If Copilot is not configured, out of quota or fails, the run warns and falls back to Gemini. Before any model call it reads the plan's allowance (no model used) and refuses to run when paid additional usage is allowed, less than 10% is left, or the allowance cannot be read. Keep the Copilot additional-usage budget at $0 on GitHub.
 
+## Unproven fixes are rejected
+
+A commit whose message starts with `fix` must include a test. The test job also runs that test against the code before the commit: if it passes there, or does not compile or run there, the bug was not demonstrated and the whole batch is rejected. This applies to both engines. Other commit types are not checked this way.
+
 ## When Nova is stuck
 
 A failed proposal or Maven verification leaves a `nova-stuck` annotation with a fixed code and, for tests, the failing test names. NEXUS may answer by writing `help.json` (`{"created": <unix seconds>, "text": "..."}`) to branch `nova-help`. The next run treats it as untrusted advice and ignores it after three days. Nothing waits for it: without NEXUS, Nova keeps running and reports the failure as usual.
