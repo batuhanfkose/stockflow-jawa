@@ -41,7 +41,7 @@ jobs:
       actions: read
       pull-requests: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     outputs:
       result: ${{ steps.plan.outputs.result }}
     steps:
@@ -57,12 +57,18 @@ jobs:
             echo "Missing free-tier confirmation or Gemini secret."
             exit 1
           fi
+      - name: Install pinned Copilot CLI
+        if: vars.NOVA_ENGINE == 'copilot'
+        continue-on-error: true
+        run: npm install --global --no-fund --no-audit @github/copilot@1.0.129
       - name: Generate bounded proposal (free-tier, max one 503 retry)
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_FREE_TIER_CONFIRMED: ${{ vars.GEMINI_FREE_TIER_CONFIRMED }}
+          NOVA_ENGINE: ${{ vars.NOVA_ENGINE }}
+          COPILOT_GITHUB_TOKEN: ${{ vars.NOVA_ENGINE == 'copilot' && secrets.COPILOT_REQUESTS_TOKEN || '' }}
         run: python3 automation/nova.py plan . /tmp/nova-proposal.json
       - name: Record no suitable change
         if: steps.plan.outputs.result == 'none'
