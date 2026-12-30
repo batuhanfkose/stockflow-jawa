@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: stockflow
+  datasource:
+    # Supplied at runtime via environment, e.g. SPRING_DATASOURCE_URL=jdbc:postgresql://host:5432/stockflow.
+    # Left empty by default so no credentials or hosts are committed; tests fall back to embedded H2.
+    # SPRING_DATASOURCE_USERNAME / SPRING_DATASOURCE_PASSWORD bind automatically from the environment.
+    url: ${SPRING_DATASOURCE_URL:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Schema is owned by Flyway migrations; Hibernate only verifies it.
+      ddl-auto: validate
+  flyway:
+    enabled: true
