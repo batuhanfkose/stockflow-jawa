@@ -20,7 +20,11 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Fail-closed RBAC for the StockFlow REST API.
@@ -33,6 +37,8 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
  *   <li>PUT warehouse stock: WAREHOUSE or ADMIN</li>
  *   <li>POST categories, warehouses, products (catalog creation): ADMIN</li>
  *   <li>POST orders and order cancel: SALES or ADMIN</li>
+ *   <li>GET OpenAPI document and Swagger UI: ADMIN</li>
+ *   <li>GET {@code /actuator/health}: anonymous, status only (container health checks)</li>
  *   <li>everything else: denied</li>
  * </ul>
  *
@@ -62,6 +68,10 @@ public class SecurityConfig {
     static final String ROLE_SALES = "SALES";
 
     private static final String API = "/api/v1";
+    private static final String API_CSP = "default-src 'none'; frame-ancestors 'none'";
+    private static final String SWAGGER_UI_CSP = "default-src 'none'; script-src 'self'; "
+            + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
+            + "connect-src 'self'; frame-ancestors 'none'";
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -87,6 +97,9 @@ public class SecurityConfig {
         // Plain (non-XOR) token resolution, matching the cookie value a browser client echoes back.
         csrfRequestHandler.setCsrfRequestAttributeName(null);
 
+        RequestMatcher swaggerUi = request -> request.getRequestURI()
+                .startsWith(request.getContextPath() + "/swagger-ui");
+
         http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(basic -> basic.authenticationEntryPoint(unauthorized))
@@ -100,6 +113,10 @@ public class SecurityConfig {
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml",
+                                "/swagger-ui.html", "/swagger-ui/**")
+                                .hasRole(ROLE_ADMIN)
                         .requestMatchers(HttpMethod.GET, API + "/**").authenticated()
                         .requestMatchers(HttpMethod.PUT, API + "/warehouses/*/stocks/*")
                                 .hasAnyRole(ROLE_WAREHOUSE, ROLE_ADMIN)
@@ -110,7 +127,11 @@ public class SecurityConfig {
                         .anyRequest().denyAll())
                 .headers(headers -> headers
                         .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
-                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+                        // Swagger UI needs its own scripts and styles; everything else keeps the strict policy.
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                swaggerUi, new ContentSecurityPolicyHeaderWriter(SWAGGER_UI_CSP)))
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                new NegatedRequestMatcher(swaggerUi), new ContentSecurityPolicyHeaderWriter(API_CSP)))
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .frameOptions(frame -> frame.deny()));
 

@@ -5,11 +5,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -18,13 +25,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
-@AutoConfigureMockMvc(addFilters = false)
+@AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:catalog;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.flyway.enabled=true"
+        "spring.flyway.enabled=true",
+        "stockflow.security.admin-password=test-admin-password"
 })
 class CatalogContractTest {
+    @TestConfiguration
+    static class AdminRequests {
+        // Every request authenticates as the admin test account through the real security filters.
+        @Bean
+        MockMvcBuilderCustomizer authenticateAsAdmin() {
+            String token = Base64.getEncoder()
+                    .encodeToString("admin:test-admin-password".getBytes(StandardCharsets.UTF_8));
+            return builder -> builder.defaultRequest(get("/").header(HttpHeaders.AUTHORIZATION, "Basic " + token));
+        }
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
