@@ -7,6 +7,31 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
+    <!--
+      Security: fail-closed RBAC with HTTP Basic (bcrypt-hashed in memory). See
+      src/main/java/com/stockflow/security/SecurityConfig.java for the route rules.
+
+      HTTPS DEPLOYMENT (required for production; Basic credentials are base64, not encrypted):
+        - Terminate TLS at a reverse proxy or load balancer, or enable it in Boot, e.g.
+            SERVER_SSL_ENABLED=true
+            SERVER_SSL_KEY_STORE=/path/to/keystore.p12
+            SERVER_SSL_KEY_STORE_PASSWORD=<from secret store>
+            SERVER_SSL_KEY_STORE_TYPE=PKCS12
+        - When a proxy terminates TLS, forward the scheme so HSTS is emitted and the app sees https:
+            SERVER_FORWARD_HEADERS_STRATEGY=framework
+          and make the proxy strip client-supplied X-Forwarded-* headers.
+        - Never expose the plain-HTTP port publicly. The app does not redirect HTTP to HTTPS itself.
+      ACCOUNTS (env-supplied; an account with a blank/absent password is DISABLED, nothing is generated):
+        STOCKFLOW_SECURITY_ADMIN_PASSWORD, STOCKFLOW_SECURITY_WAREHOUSE_PASSWORD, STOCKFLOW_SECURITY_SALES_PASSWORD
+        Usernames are admin (ADMIN), warehouse (WAREHOUSE), sales (SALES).
+      SIMPLE BASIC CLIENTS (no CSRF token needed; send credentials on every request):
+        curl -u "sales:$STOCKFLOW_SALES_PASSWORD" -H "Content-Type: application/json" \
+             -d '{"warehouseId":1,"items":[{"productId":1,"quantity":2}]}' \
+             https://stockflow.example.com/api/v1/orders
+        401 = missing or wrong credentials (Basic challenge returned); 403 = account lacks the role.
+      BROWSER CLIENTS: send unsafe requests with the XSRF-TOKEN cookie value in the X-XSRF-TOKEN header.
+    -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
