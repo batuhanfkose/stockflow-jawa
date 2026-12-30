@@ -23,7 +23,7 @@ Set `STOCKFLOW_DB_PASSWORD` and the account passwords you need (see [Authenticat
 docker compose up -d --build
 ```
 
-The app listens on `127.0.0.1:8080` and PostgreSQL on `127.0.0.1:5432`; neither is published beyond loopback. No secret has a default. `GET /actuator/health` is the only anonymous endpoint and returns status without details. The image build skips tests. The Dockerfile and the app service have not been built or run yet.
+The app listens on `127.0.0.1:8080` and PostgreSQL on `127.0.0.1:5432`; neither is published beyond loopback. No secret has a default. `GET /actuator/health` is the only anonymous endpoint and returns status without details. The image build skips tests. CI builds both services, waits for them to be healthy and runs `scripts/smoke.py` (authentication, rollback, concurrent orders, repeated cancellation) against PostgreSQL.
 
 ### Demo data (opt-in)
 
@@ -57,7 +57,7 @@ StockFlowは、Java 21とSpring Bootで実装した在庫・受注管理APIで�
 
 JDK 21、MavenとPostgreSQL 16を用意し、上記の環境変数を設定してください。認証はロール別のHTTP Basicで、パスワード未設定のアカウントは無効です。起動は `mvn spring-boot:run`、テストは `mvn -B verify` です。
 
-Docker Composeを使う場合は、`STOCKFLOW_DB_PASSWORD` と必要なアカウントのパスワードを設定して `docker compose up -d --build` を実行します。アプリとPostgreSQLはループバック（`127.0.0.1`）にのみ公開され、シークレットの既定値はありません。匿名でアクセスできるのは `GET /actuator/health`（状態のみ）だけです。DockerfileとComposeのアプリサービスは、まだビルドも実行も確認していません。
+Docker Composeを使う場合は、`STOCKFLOW_DB_PASSWORD` と必要なアカウントのパスワードを設定して `docker compose up -d --build` を実行します。アプリとPostgreSQLはループバック（`127.0.0.1`）にのみ公開され、シークレットの既定値はありません。匿名でアクセスできるのは `GET /actuator/health`（状態のみ）だけです。CIで両サービスをビルドし、正常起動を確認したうえで `scripts/smoke.py`（認証、ロールバック、同時注文、取消の再実行）をPostgreSQLに対して実行しています。
 
 デモデータは `demo` プロファイルを明示した場合だけ投入されます（`STOCKFLOW_PROFILES=demo docker compose up -d --build`、または `SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run`）。`DEMO-WH` が既にあれば何も追加しません。データはプロファイルを外しても残るため、破棄できるデータベースで使用してください。
 
