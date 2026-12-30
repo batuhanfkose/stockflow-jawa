@@ -13,18 +13,24 @@ mvn -B verify
 mvn spring-boot:run
 ```
 
+For a local database, `compose.yaml` binds PostgreSQL to loopback. Set `STOCKFLOW_DB_PASSWORD` before `docker compose up -d postgres`. Docker Compose was not run on the development host; the PostgreSQL 16 smoke ran directly against a temporary local server.
+
+## Authentication
+
+Set `STOCKFLOW_SECURITY_ADMIN_PASSWORD`, `STOCKFLOW_SECURITY_WAREHOUSE_PASSWORD`, and/or `STOCKFLOW_SECURITY_SALES_PASSWORD` to enable the matching `admin`, `warehouse`, and `sales` HTTP Basic accounts. No accounts are enabled by default. Authenticated users can read inventory; catalog writes require `ADMIN`, stock adjustments require `WAREHOUSE` or `ADMIN`, and order writes require `SALES` or `ADMIN`. Use HTTPS for any non-loopback client; these bootstrap accounts are not a production identity provider.
+
 ## API overview
 
 - `POST /api/v1/categories`, `POST /api/v1/warehouses`, `POST /api/v1/products`, `GET /api/v1/products/{id}`
 - `PUT /api/v1/warehouses/{warehouseId}/stocks/{productId}` sets on-hand quantity without consuming reservations. `GET` reads available quantity.
 - `POST /api/v1/orders` creates and reserves in one transaction. `POST /api/v1/orders/{id}/cancel` returns stock exactly once.
 
-An order that exceeds availability returns `409`. A failed line rolls back the full order. Test scope, architecture and production boundaries: [Engineering notes](docs/architecture.md).
+An order that exceeds availability returns `409`. A failed line rolls back the full order. Audit logging, generated OpenAPI and production deployment are not implemented. See [Engineering notes](docs/architecture.md) for transaction boundaries and test scope.
 
 ## 日本語
 
 StockFlowは、Java 21とSpring Bootで実装した在庫・受注管理APIです。商品・カテゴリ・倉庫・在庫・注文をPostgreSQLに保存し、Flywayでスキーマを管理します。注文は在庫の引当と同一トランザクションで処理され、在庫不足の場合はロールバックされます。注文の取消を複数回行っても、在庫は一度だけ戻ります。
 
-JDK 21、MavenとPostgreSQL 16を用意し、上記の環境変数を設定してください。起動は `mvn spring-boot:run`、テストは `mvn -B verify` です。本番環境への導入を保証するものではありません。
+JDK 21、MavenとPostgreSQL 16を用意し、上記の環境変数を設定してください。認証はロール別のHTTP Basicで、パスワード未設定のアカウントは無効です。起動は `mvn spring-boot:run`、テストは `mvn -B verify` です。監査ログ、OpenAPIの生成、本番デプロイは未実装です。
 
 [Contribution guide](CONTRIBUTING.md)
