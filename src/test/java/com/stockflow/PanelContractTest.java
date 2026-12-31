@@ -121,6 +121,40 @@ class PanelContractTest {
     }
 
     @Test
+    void productSearchIsLiteralCaseInsensitiveAndPaged() throws Exception {
+        String unique = UUID.randomUUID().toString().substring(0, 8);
+        long categoryId = create("/api/v1/categories", "admin", "{\"name\":\"Search " + unique + "\"}");
+        long percent = createProduct(categoryId, "Q-" + unique + "-A", "Fifty% " + unique);
+        long underscore = createProduct(categoryId, "Q-" + unique + "-B", "Under_score " + unique);
+        long plain = createProduct(categoryId, "Q-" + unique + "-C", "Plain " + unique);
+
+        assertEquals(List.of(percent), ids(search("%", 0, 100)));
+        assertEquals(List.of(underscore), ids(search("_", 0, 100)));
+        assertEquals(List.of(), ids(search("!", 0, 100)));
+        assertEquals(List.of(percent, underscore, plain), ids(search("q-" + unique, 0, 100)));
+        assertEquals(List.of(plain), ids(search("PLAIN " + unique, 0, 100)));
+
+        JsonNode second = search(unique, 1, 2);
+        assertEquals(3, second.get("totalElements").intValue());
+        assertEquals(List.of(plain), ids(second));
+
+        mockMvc.perform(get("/api/v1/products").param("q", "x".repeat(65))
+                        .header(HttpHeaders.AUTHORIZATION, basic("sales")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void stockListCanBeFilteredByProduct() throws Exception {
+        Fixture fixture = createFixture();
+        String stocks = "/api/v1/warehouses/" + fixture.warehouseId + "/stocks?productId=";
+
+        JsonNode match = read(stocks + fixture.productId, "warehouse");
+        assertEquals(1, match.get("totalElements").intValue());
+        assertEquals(10, match.get("items").get(0).get("onHand").intValue());
+        assertEquals(0, read(stocks + "999999", "warehouse").get("totalElements").intValue());
+    }
+
+    @Test
     void stocksOfUnknownWarehouseReturnNotFound() throws Exception {
         mockMvc.perform(get("/api/v1/warehouses/999999/stocks")
                         .header(HttpHeaders.AUTHORIZATION, basic("admin")))
@@ -214,6 +248,27 @@ class PanelContractTest {
         Fixture withoutOrder = new Fixture(categoryId, warehouseId, productId, 0);
         long orderId = create("/api/v1/orders", "sales", orderBody(withoutOrder, 3));
         return new Fixture(categoryId, warehouseId, productId, orderId);
+    }
+
+    private long createProduct(long categoryId, String sku, String name) throws Exception {
+        return create("/api/v1/products", "admin",
+                "{\"sku\":\"" + sku + "\",\"name\":\"" + name + "\",\"categoryId\":" + categoryId + "}");
+    }
+
+    private JsonNode search(String query, int page, int size) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(get("/api/v1/products")
+                        .param("q", query)
+                        .param("page", Integer.toString(page))
+                        .param("size", Integer.toString(size))
+                        .header(HttpHeaders.AUTHORIZATION, basic("sales")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+    }
+
+    private static List<Long> ids(JsonNode page) {
+        List<Long> ids = new ArrayList<>();
+        page.get("items").forEach(item -> ids.add(item.get("id").longValue()));
+        return ids;
     }
 
     private static String orderBody(Fixture fixture, int quantity) {

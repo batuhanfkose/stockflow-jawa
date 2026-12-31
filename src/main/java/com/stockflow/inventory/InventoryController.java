@@ -25,7 +25,7 @@ public class InventoryController {
     public ResponseEntity<Void> setQuantity(@PathVariable long warehouseId,
                                             @PathVariable long productId,
                                             @Valid @RequestBody StockQuantityRequest request) {
-        inventory.setQuantity(warehouseId, productId, request.quantity());
+        inventory.setQuantity(warehouseId, productId, request.quantity(), request.expectedOnHand());
         return ResponseEntity.ok().build();
     }
 

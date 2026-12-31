@@ -89,7 +89,7 @@ class AuditFixesContractTest {
         assertTrue(newColumn != null, "audit_events must contain the new quantity");
         Map<String, Object> auditRow = jdbcTemplate.queryForMap(
                 "SELECT " + oldColumn + ", " + newColumn + " FROM audit_events "
-                        + "WHERE event_type = 'STOCK_CHANGED' ORDER BY id DESC");
+                        + "WHERE event_type = 'STOCK_CHANGED' ORDER BY id DESC LIMIT 1");
         MapRow audit = new MapRow(((Number) valueForColumn(auditRow, oldColumn)).intValue(),
                 ((Number) valueForColumn(auditRow, newColumn)).intValue());
         assertEquals(0, audit.oldQuantity());
@@ -235,6 +235,7 @@ class AuditFixesContractTest {
                     .andReturn();
             lastProductId = numericId(product);
         }
+        final long searchedId = lastProductId;
 
         mockMvc.perform(get("/api/v1/products")
                         .header(HttpHeaders.AUTHORIZATION, basic("sales"))
@@ -243,7 +244,7 @@ class AuditFixesContractTest {
                 .andExpect(status().isOk())
                 .andExpect(result -> {
                     JsonNode page = objectMapper.readTree(result.getResponse().getContentAsString());
-                    assertEquals(lastProductId, page.get("items").get(0).get("id").longValue());
+                    assertEquals(searchedId, page.get("items").get(0).get("id").longValue());
                 });
 
         mockMvc.perform(get("/api/v1/products")
@@ -278,7 +279,7 @@ class AuditFixesContractTest {
                         .header(HttpHeaders.AUTHORIZATION, basic("sales"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"warehouseId\":" + warehouseId + ",\"items\":["
-                                + "{\"productId\":" + lastProductId + ",\"quantity\":1}]"))
+                                + "{\"productId\":" + lastProductId + ",\"quantity\":1}]}"))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/v1/warehouses/{warehouseId}/stocks", warehouseId)
@@ -288,7 +289,7 @@ class AuditFixesContractTest {
                 .andExpect(result -> {
                     JsonNode page = objectMapper.readTree(result.getResponse().getContentAsString());
                     assertEquals(1, page.get("items").size());
-                    assertEquals(lastProductId, page.get("items").get(0).get("productId").longValue());
+                    assertEquals(searchedId, page.get("items").get(0).get("productId").longValue());
                 });
     }
 

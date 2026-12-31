@@ -354,6 +354,8 @@
             </div>
           </div>
 
+          <div id="stock-warehouse-warning" class="alert alert-warning" role="status" hidden></div>
+
           <div class="card" data-require-role="ADMIN,WAREHOUSE" hidden>
             <div class="card-head">
               <h3 class="card-title">Set stock quantity</h3>
@@ -363,9 +365,11 @@
               <form id="stock-form" class="form-grid" novalidate>
                 <div class="field">
                   <label for="stock-product-select">Product</label>
+                  <input id="stock-product-search" type="search" maxlength="64" autocomplete="off" placeholder="Search SKU or name" aria-label="Search products">
                   <select id="stock-product-select" name="productId" required>
                     <option value="">Select product…</option>
                   </select>
+                  <p id="stock-product-search-note" class="field-hint" aria-live="polite" hidden></p>
                 </div>
                 <div class="field">
                   <label for="stock-quantity-input">New on-hand quantity</label>
@@ -404,6 +408,7 @@
             </div>
             <div class="card-body">
               <div id="order-form-error" class="alert alert-error" role="alert" hidden></div>
+              <div id="order-warehouse-warning" class="alert alert-warning" role="status" hidden></div>
               <form id="order-form" class="stack-md" novalidate>
                 <div class="field field-narrow">
                   <label for="order-warehouse-select">Warehouse</label>

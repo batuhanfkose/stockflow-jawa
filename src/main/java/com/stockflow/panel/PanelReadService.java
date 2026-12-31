@@ -1,5 +1,6 @@
 package com.stockflow.panel;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
@@ -8,6 +9,7 @@ import com.stockflow.catalog.CatalogDtos.CategoryResponse;
 import com.stockflow.catalog.CatalogDtos.ProductResponse;
 import com.stockflow.catalog.CatalogDtos.WarehouseResponse;
 import com.stockflow.catalog.CategoryRepository;
+import com.stockflow.catalog.Product;
 import com.stockflow.catalog.ProductRepository;
 import com.stockflow.catalog.WarehouseRepository;
 import com.stockflow.orders.OrderDtos.OrderLineResponse;
@@ -54,8 +56,12 @@ public class PanelReadService {
                 category -> new CategoryResponse(category.getId(), category.getName()));
     }
 
-    public PageResponse<ProductResponse> products(PageRequest page) {
-        return toPage(products.findAll(page.withSort(Sort.by("id"))),
+    public PageResponse<ProductResponse> products(String query, PageRequest page) {
+        PageRequest sorted = page.withSort(Sort.by("id"));
+        Page<Product> found = query == null || query.isEmpty()
+                ? products.findAll(sorted)
+                : products.search("%" + escapeLike(query) + "%", sorted);
+        return toPage(found,
                 product -> new ProductResponse(product.getId(), product.getSku(), product.getName(),
                         product.getCategory().getId()));
     }
@@ -65,22 +71,30 @@ public class PanelReadService {
                 warehouse -> new WarehouseResponse(warehouse.getId(), warehouse.getCode(), warehouse.getName()));
     }
 
-    public PageResponse<StockRowResponse> stocks(long warehouseId, PageRequest page) {
+    public PageResponse<StockRowResponse> stocks(long warehouseId, Long productId, PageRequest page) {
         if (!warehouses.existsById(warehouseId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "warehouse not found: " + warehouseId);
         }
-        long total = count("SELECT COUNT(*) FROM stocks WHERE warehouse_id = ?", warehouseId);
+        String where = "WHERE s.warehouse_id = ?";
+        List<Object> args = new ArrayList<>(List.of(warehouseId));
+        if (productId != null) {
+            where += " AND s.product_id = ?";
+            args.add(productId);
+        }
+        long total = count("SELECT COUNT(*) FROM stocks s " + where, args.toArray());
+        args.add(page.getPageSize());
+        args.add(page.getOffset());
         List<StockRowResponse> rows = jdbc.query(
                 "SELECT s.product_id, p.sku, p.name, s.on_hand_quantity, s.reserved_quantity "
                         + "FROM stocks s JOIN products p ON p.id = s.product_id "
-                        + "WHERE s.warehouse_id = ? ORDER BY s.product_id LIMIT ? OFFSET ?",
+                        + where + " ORDER BY s.product_id LIMIT ? OFFSET ?",
                 (rs, rowNumber) -> {
                     int onHand = rs.getInt("on_hand_quantity");
                     int reserved = rs.getInt("reserved_quantity");
                     return new StockRowResponse(rs.getLong("product_id"), rs.getString("sku"),
                             rs.getString("name"), onHand, reserved, onHand - reserved);
                 },
-                warehouseId, page.getPageSize(), page.getOffset());
+                args.toArray());
         return page(rows, page, total);
     }
 
@@ -100,6 +114,10 @@ public class PanelReadService {
                         rs.getTimestamp("occurred_at").toInstant()),
                 page.getPageSize(), page.getOffset());
         return page(rows, page, total);
+    }
+
+    private static String escapeLike(String text) {
+        return text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private long count(String sql, Object... args) {
