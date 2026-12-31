@@ -23,7 +23,7 @@ Set `STOCKFLOW_DB_PASSWORD` and the account passwords you need (see [Authenticat
 docker compose up -d --build
 ```
 
-The app listens on `127.0.0.1:8080` and PostgreSQL on `127.0.0.1:5432`; neither is published beyond loopback. No secret has a default. `GET /actuator/health` is the only anonymous endpoint and returns status without details. The image build skips tests. CI builds both services, waits for them to be healthy and runs `scripts/smoke.py` (authentication, rollback, concurrent orders, repeated cancellation) against PostgreSQL.
+The app listens on `127.0.0.1:8080` and PostgreSQL on `127.0.0.1:5432`; neither is published beyond loopback. No secret has a default. Anonymous access is limited to `GET /actuator/health` (status without details) and static files under `/admin/**`. The image build skips tests. CI builds both services, waits for them to be healthy and runs `scripts/smoke.py` (authentication, rollback, concurrent orders, repeated cancellation) against PostgreSQL.
 
 ### Demo data (opt-in)
 
@@ -48,8 +48,13 @@ Set `STOCKFLOW_SECURITY_ADMIN_PASSWORD`, `STOCKFLOW_SECURITY_WAREHOUSE_PASSWORD`
 - `POST /api/v1/categories`, `POST /api/v1/warehouses`, `POST /api/v1/products`, `GET /api/v1/products/{id}`
 - `PUT /api/v1/warehouses/{warehouseId}/stocks/{productId}` sets on-hand quantity without consuming reservations. `GET` reads available quantity.
 - `POST /api/v1/orders` creates and reserves in one transaction. `POST /api/v1/orders/{id}/cancel` returns stock exactly once.
+- Paginated reads for an admin panel (categories, products, warehouses, stocks, orders, audit events) and `GET /api/v1/me`: see [Admin panel API](docs/panel-api.md)
 
-An order that exceeds availability returns `409`. A failed line rolls back the full order. Catalog creation, stock changes, order creation and cancellation write an audit event (actor, type, resource, time) in the same transaction; there is no API for reading them. Production deployment is not implemented. See [Engineering notes](docs/architecture.md) for transaction boundaries and test scope.
+An order that exceeds availability returns `409`. A failed line rolls back the full order. Catalog creation, stock changes, order creation and cancellation write an audit event (actor, type, resource, time) in the same transaction; only `ADMIN` can read them. Production deployment is not implemented. See [Engineering notes](docs/architecture.md) for transaction boundaries and test scope.
+
+## Admin panel
+
+Open `/admin/index.html` and sign in with a configured account. The static panel covers the catalog, warehouse stock, orders and (for `ADMIN`) the audit log; the server enforces every role. Swagger UI is at `/swagger-ui.html` for `ADMIN`. API shapes: [panel API](docs/panel-api.md).
 
 ## 日本語
 
@@ -57,12 +62,14 @@ StockFlowは、Java 21とSpring Bootで実装した在庫・受注管理APIで�
 
 JDK 21、MavenとPostgreSQL 16を用意し、上記の環境変数を設定してください。認証はロール別のHTTP Basicで、パスワード未設定のアカウントは無効です。起動は `mvn spring-boot:run`、テストは `mvn -B verify` です。
 
-Docker Composeを使う場合は、`STOCKFLOW_DB_PASSWORD` と必要なアカウントのパスワードを設定して `docker compose up -d --build` を実行します。アプリとPostgreSQLはループバック（`127.0.0.1`）にのみ公開され、シークレットの既定値はありません。匿名でアクセスできるのは `GET /actuator/health`（状態のみ）だけです。CIで両サービスをビルドし、正常起動を確認したうえで `scripts/smoke.py`（認証、ロールバック、同時注文、取消の再実行）をPostgreSQLに対して実行しています。
+Docker Composeを使う場合は、`STOCKFLOW_DB_PASSWORD` と必要なアカウントのパスワードを設定して `docker compose up -d --build` を実行します。アプリとPostgreSQLはループバック（`127.0.0.1`）にのみ公開され、シークレットの既定値はありません。匿名でアクセスできるのは `GET /actuator/health`（状態のみ）と `/admin/**` の静的ファイルだけです。CIで両サービスをビルドし、正常起動を確認したうえで `scripts/smoke.py`（認証、ロールバック、同時注文、取消の再実行）をPostgreSQLに対して実行しています。
 
 デモデータは `demo` プロファイルを明示した場合だけ投入されます（`STOCKFLOW_PROFILES=demo docker compose up -d --build`、または `SPRING_PROFILES_ACTIVE=demo mvn spring-boot:run`）。`DEMO-WH` が既にあれば何も追加しません。データはプロファイルを外しても残るため、破棄できるデータベースで使用してください。
 
 APIドキュメントはSwagger UI（`/swagger-ui.html`）とOpenAPI（`/v3/api-docs`）で、どちらも `admin` アカウントが必要です。
 
-カタログ登録、在庫変更、注文の作成と取消は、同一トランザクションで監査イベントを記録します。監査イベントを参照するAPIはありません。本番デプロイは未実装です。
+カタログ登録、在庫変更、注文の作成と取消は、同一トランザクションで監査イベントを記録します。監査イベントを参照できるのは `ADMIN` のみです（[管理パネルAPI](docs/panel-api.md)）。本番デプロイは未実装です。
+
+管理画面は `/admin/index.html` です。カタログ、倉庫の在庫、注文、監査ログ（`ADMIN` のみ）を操作できます。権限はサーバー側で確認します。
 
 [Contribution guide](CONTRIBUTING.md)
