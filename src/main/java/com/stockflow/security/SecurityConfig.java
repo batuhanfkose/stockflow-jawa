@@ -24,6 +24,7 @@ import org.springframework.security.web.header.writers.ContentSecurityPolicyHead
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
@@ -33,7 +34,9 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
  * Every route is denied unless a rule below allows it. Anonymous callers receive 401 with a
  * {@code WWW-Authenticate: Basic} challenge; authenticated callers lacking the role receive 403.
  * <ul>
- *   <li>GET {@code /api/v1/**} (reads): any authenticated account</li>
+ *   <li>GET {@code /api/v1/audit-events}: ADMIN</li>
+ *   <li>GET other {@code /api/v1/**} (reads): any authenticated account</li>
+ *   <li>GET {@code /admin/**}: anonymous; static panel assets only, never data or controllers</li>
  *   <li>PUT warehouse stock: WAREHOUSE or ADMIN</li>
  *   <li>POST categories, warehouses, products (catalog creation): ADMIN</li>
  *   <li>POST orders and order cancel: SALES or ADMIN</li>
@@ -72,6 +75,9 @@ public class SecurityConfig {
     private static final String SWAGGER_UI_CSP = "default-src 'none'; script-src 'self'; "
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
             + "connect-src 'self'; frame-ancestors 'none'";
+    // No inline script or style. form-action 'none' stops a native form post from bypassing the panel's JS.
+    private static final String PANEL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; "
+            + "img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -99,6 +105,8 @@ public class SecurityConfig {
 
         RequestMatcher swaggerUi = request -> request.getRequestURI()
                 .startsWith(request.getContextPath() + "/swagger-ui");
+        RequestMatcher adminPanel = request -> request.getRequestURI()
+                .startsWith(request.getContextPath() + "/admin/");
 
         http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -117,6 +125,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml",
                                 "/swagger-ui.html", "/swagger-ui/**")
                                 .hasRole(ROLE_ADMIN)
+                        .requestMatchers(HttpMethod.GET, "/admin/**").permitAll()
+                        // Must precede the general read rule: the first match wins.
+                        .requestMatchers(HttpMethod.GET, API + "/audit-events").hasRole(ROLE_ADMIN)
                         .requestMatchers(HttpMethod.GET, API + "/**").authenticated()
                         .requestMatchers(HttpMethod.PUT, API + "/warehouses/*/stocks/*")
                                 .hasAnyRole(ROLE_WAREHOUSE, ROLE_ADMIN)
@@ -131,7 +142,10 @@ public class SecurityConfig {
                         .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
                                 swaggerUi, new ContentSecurityPolicyHeaderWriter(SWAGGER_UI_CSP)))
                         .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
-                                new NegatedRequestMatcher(swaggerUi), new ContentSecurityPolicyHeaderWriter(API_CSP)))
+                                adminPanel, new ContentSecurityPolicyHeaderWriter(PANEL_CSP)))
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                new NegatedRequestMatcher(new OrRequestMatcher(swaggerUi, adminPanel)),
+                                new ContentSecurityPolicyHeaderWriter(API_CSP)))
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .frameOptions(frame -> frame.deny()));
 
