@@ -15,7 +15,7 @@ public final class OrderDtos {
 
     public record PlaceOrderRequest(
             @NotNull Long warehouseId,
-            @NotEmpty @Size(max = 100) List<@Valid OrderLineRequest> items) {
+            @NotEmpty @Size(max = 100) List<@NotNull @Valid OrderLineRequest> items) {
     }
 
     public record OrderLineRequest(

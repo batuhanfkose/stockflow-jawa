@@ -13,7 +13,7 @@ mvn -B verify
 python3 -m unittest discover -s automation -p 'test_*.py'
 ```
 
-The main branch contains the application scaffold. Before implementing a planned feature, check existing issues and pull requests to avoid overlapping changes.
+Before implementing a planned feature, check existing issues and pull requests to avoid overlapping changes.
 
 ## Submitting a change
 
