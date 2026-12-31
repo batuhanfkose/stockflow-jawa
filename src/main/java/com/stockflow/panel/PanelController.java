@@ -49,6 +49,9 @@ public class PanelController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size,
             @RequestParam(required = false) String q) {
+        if (q != null && q.indexOf('\0') >= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "q must not contain a NUL character");
+        }
         if (q != null && q.length() > MAX_QUERY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "q must be at most " + MAX_QUERY_LENGTH + " characters");

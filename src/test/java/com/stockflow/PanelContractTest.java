@@ -144,6 +144,19 @@ class PanelContractTest {
     }
 
     @Test
+    void productSearchRejectsNulCharacterWithBadRequestBody() throws Exception {
+        var response = mockMvc.perform(get("/api/v1/products").param("q", String.valueOf((char) 0))
+                        .header(HttpHeaders.AUTHORIZATION, basic("sales")))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse();
+        JsonNode error = objectMapper.readTree(response.getContentAsString());
+        assertEquals(List.of("status", "error", "message"), fieldNames(error));
+        assertEquals(400, error.get("status").intValue());
+        assertEquals("bad_request", error.get("error").textValue());
+        assertEquals("q must not contain a NUL character", error.get("message").textValue());
+    }
+
+    @Test
     void stockListCanBeFilteredByProduct() throws Exception {
         Fixture fixture = createFixture();
         String stocks = "/api/v1/warehouses/" + fixture.warehouseId + "/stocks?productId=";
@@ -298,9 +311,13 @@ class PanelContractTest {
     }
 
     private static void assertFields(JsonNode node, String... expected) {
-        List<String> actual = new ArrayList<>();
-        node.fieldNames().forEachRemaining(actual::add);
-        assertEquals(List.of(expected), actual);
+        assertEquals(List.of(expected), fieldNames(node));
+    }
+
+    private static List<String> fieldNames(JsonNode node) {
+        List<String> names = new ArrayList<>();
+        node.fieldNames().forEachRemaining(names::add);
+        return names;
     }
 
     private static String basic(String user) {
