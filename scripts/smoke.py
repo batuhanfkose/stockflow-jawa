@@ -29,7 +29,7 @@ def req(method, path, payload=None, authenticated=True):
             data = response.read()
             return response.status, json.loads(data) if data else None
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode()
+        return error.code, json.loads(error.read())
 
 
 def created(route, payload):
@@ -40,7 +40,8 @@ def created(route, payload):
 
 def main():
     nonce = str(time.time_ns())
-    assert req("GET", "/products/1", authenticated=False)[0] == 401
+    assert req("GET", "/products/1", authenticated=False) == (
+        401, {"status": 401, "error": "unauthorized", "message": "Authentication required"})
     category = created("/categories", {"name": "Category " + nonce})
     warehouse = created("/warehouses", {"code": "W" + nonce, "name": "Warehouse"})
     first = created("/products", {"sku": "S" + nonce, "name": "Product", "categoryId": category})
@@ -52,7 +53,9 @@ def main():
 
     mixed = {"warehouseId": warehouse, "items": [
         {"productId": first, "quantity": 2}, {"productId": second, "quantity": 2}]}
-    assert req("POST", "/orders", mixed)[0] == 409
+    assert req("POST", "/orders", mixed) == (409, {
+        "status": 409, "error": "conflict",
+        "message": f"insufficient stock for product {second}: available 1, requested 2"})
     assert req("GET", stock) == (200, {"available": 5})
     assert req("GET", other) == (200, {"available": 1})
 

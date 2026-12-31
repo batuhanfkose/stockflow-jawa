@@ -6,6 +6,10 @@ spring:
     # Left empty by default so no credentials or hosts are committed; tests fall back to embedded H2.
     # SPRING_DATASOURCE_USERNAME / SPRING_DATASOURCE_PASSWORD bind automatically from the environment.
     url: ${SPRING_DATASOURCE_URL:}
+  jackson:
+    deserialization:
+      # Reject 2.9 for an integer field instead of silently truncating it to 2.
+      accept-float-as-int: false
   jpa:
     open-in-view: false
     hibernate:

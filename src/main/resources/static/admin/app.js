@@ -355,7 +355,6 @@
     if (status === 403) return "You do not have permission to perform this action.";
     if (status === 404) return "The requested resource was not found.";
     if (status === 409) {
-      if (context === "category") return "A category with this name may already exist.";
       if (context === "warehouse") return "A warehouse with this code may already exist.";
       if (context === "product") return "A product with this SKU may already exist, or the category conflicts.";
       if (context === "stock") return "Stock cannot be updated due to a conflict (for example, quantity below reserved stock).";

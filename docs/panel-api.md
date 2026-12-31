@@ -89,11 +89,25 @@ Roles are `ADMIN`, `WAREHOUSE` or `SALES`. Use them to hide controls; the server
 
 ## Errors
 
-| Status | Meaning | Body |
+Every `4xx` and `5xx` response is `application/json` with exactly these fields:
+
+```json
+{ "status": 409, "error": "conflict", "message": "product sku already exists: X" }
+```
+
+| Status | `error` | Meaning |
 |---|---|---|
-| `401` | Missing or wrong credentials, **or a missing or wrong CSRF token** | `{"status":401,"error":"unauthorized","message":"Authentication required"}` |
-| `403` | The role is not allowed | `{"status":403,"error":"forbidden","message":"Access denied"}` |
-| `400`, `404`, `409` | Invalid request, not found, conflict | Not uniform. Branch on the status code; do not depend on body fields. |
+| `400` | `bad_request` | Invalid request |
+| `401` | `unauthorized` | Missing or wrong credentials, **or a missing or wrong CSRF token** |
+| `403` | `forbidden` | The role is not allowed |
+| `404` | `not_found` | Resource or route not found |
+| `409` | `conflict` | Conflicts with existing data or available stock |
+
+Any other status uses its lowercase snake-case name, for example `unsupported_media_type` or `internal_server_error`.
+
+- Field validation failures list `field: reason` entries, sorted and joined by `; `, for example `code: must not be blank; name: must not be blank`.
+- A `500` always has the message `An unexpected error occurred`.
+- Branch on `status` or `error`. `message` is for people and its wording may change.
 
 ## Sending Basic auth from a browser
 
