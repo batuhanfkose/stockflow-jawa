@@ -52,6 +52,10 @@ Set `STOCKFLOW_SECURITY_ADMIN_PASSWORD`, `STOCKFLOW_SECURITY_WAREHOUSE_PASSWORD`
 
 An order that exceeds availability returns `409`. A failed line rolls back the full order. Catalog creation, stock changes, order creation and cancellation write an audit event (actor, type, resource, time) in the same transaction; only `ADMIN` can read them. Production deployment is not implemented. See [Engineering notes](docs/architecture.md) for transaction boundaries and test scope.
 
+## Admin panel
+
+Open `/admin/index.html` and sign in with a configured account. The static panel covers the catalog, warehouse stock, orders and (for `ADMIN`) the audit log; the server enforces every role. Swagger UI is at `/swagger-ui.html` for `ADMIN`. API shapes: [panel API](docs/panel-api.md).
+
 ## 日本語
 
 StockFlowは、Java 21とSpring Bootで実装した在庫・受注管理APIです。商品・カテゴリ・倉庫・在庫・注文をPostgreSQLに保存し、Flywayでスキーマを管理します。注文は在庫の引当と同一トランザクションで処理され、在庫不足の場合はロールバックされます。注文の取消を複数回行っても、在庫は一度だけ戻ります。
@@ -65,5 +69,7 @@ Docker Composeを使う場合は、`STOCKFLOW_DB_PASSWORD` と必要なアカウ
 APIドキュメントはSwagger UI（`/swagger-ui.html`）とOpenAPI（`/v3/api-docs`）で、どちらも `admin` アカウントが必要です。
 
 カタログ登録、在庫変更、注文の作成と取消は、同一トランザクションで監査イベントを記録します。監査イベントを参照できるのは `ADMIN` のみです（[管理パネルAPI](docs/panel-api.md)）。本番デプロイは未実装です。
+
+管理画面は `/admin/index.html` です。カタログ、倉庫の在庫、注文、監査ログ（`ADMIN` のみ）を操作できます。権限はサーバー側で確認します。
 
 [Contribution guide](CONTRIBUTING.md)
