@@ -59,8 +59,8 @@ Set `STOCKFLOW_SECURITY_ADMIN_PASSWORD`, `STOCKFLOW_SECURITY_WAREHOUSE_PASSWORD`
 ## API overview
 
 - `POST /api/v1/categories`, `POST /api/v1/warehouses`, `POST /api/v1/products`, `GET /api/v1/products/{id}`
-- `PUT /api/v1/warehouses/{warehouseId}/stocks/{productId}` sets on-hand quantity without consuming reservations. `GET` reads available quantity.
-- `POST /api/v1/orders` creates and reserves in one transaction. `POST /api/v1/orders/{id}/cancel` returns stock exactly once.
+- `PUT /api/v1/warehouses/{warehouseId}/stocks/{productId}` sets on-hand quantity without consuming reservations; an optional `expectedOnHand` returns `409` if the quantity has changed. `GET` reads available quantity.
+- `POST /api/v1/orders` creates and reserves in one transaction; an optional `Idempotency-Key` header makes retries safe. `POST /api/v1/orders/{id}/cancel` returns stock exactly once.
 - Paginated reads for an admin panel (categories, products, warehouses, stocks, orders, audit events) and `GET /api/v1/me`: see [Admin panel API](docs/panel-api.md)
 
 An order that exceeds availability returns `409`. A failed line rolls back the full order. Catalog creation, stock changes, order creation and cancellation write an audit event (actor, type, resource, time) in the same transaction; only `ADMIN` can read them. Production deployment is not implemented. See [Engineering notes](docs/architecture.md) for the data model, transaction boundaries and CI/CD.
@@ -138,8 +138,8 @@ Swagger UIは `/swagger-ui.html`、OpenAPIドキュメントは `/v3/api-docs` �
 ### API一覧
 
 - `POST /api/v1/categories`、`POST /api/v1/warehouses`、`POST /api/v1/products`、`GET /api/v1/products/{id}`
-- `PUT /api/v1/warehouses/{warehouseId}/stocks/{productId}` は、引当を消費せずに手持ち数量を設定します。`GET` は利用可能数量を返します。
-- `POST /api/v1/orders` は、注文の作成と引当を1つのトランザクションで行います。`POST /api/v1/orders/{id}/cancel` は在庫を一度だけ戻します。
+- `PUT /api/v1/warehouses/{warehouseId}/stocks/{productId}` は、引当を消費せずに手持ち数量を設定します。任意の `expectedOnHand` を指定すると、数量が変わっていた場合は `409` を返します。`GET` は利用可能数量を返します。
+- `POST /api/v1/orders` は、注文の作成と引当を1つのトランザクションで行います。任意の `Idempotency-Key` ヘッダーで安全に再試行できます。`POST /api/v1/orders/{id}/cancel` は在庫を一度だけ戻します。
 - 管理パネル向けのページ付き参照（カテゴリ、商品、倉庫、在庫、注文、監査イベント）と `GET /api/v1/me`：[管理パネルAPI](docs/panel-api.md)
 
 利用可能数量を超える注文は `409` になります。1つの明細が失敗すると注文全体がロールバックされます。カタログ登録、在庫変更、注文の作成と取消は、同一トランザクションで監査イベント（実行者、種類、対象、日時）を記録します。監査イベントを参照できるのは `ADMIN` のみです。本番デプロイは未実装です。データモデル、トランザクション境界、CI/CDは[設計ノート](docs/architecture.md)を参照してください。

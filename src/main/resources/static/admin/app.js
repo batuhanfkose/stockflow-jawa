@@ -51,6 +51,18 @@
   let selectedWarehouseId = "";
   let currentStockRows = new Map();
 
+  // The quantity the user saw when picking a product; sent as expectedOnHand.
+  let stockSeen = null;
+  let stockSeenSeq = 0;
+
+  // Reused while the order content is unchanged, so a retry cannot create a second order.
+  let pendingOrder = null;
+  let orderInFlight = false;
+
+  let warehouseTotal = 0;
+  const knownProducts = new Map();
+  const productSearchResults = new WeakMap();
+
   // Monotonic sequence counters prevent stale responses from overwriting current views.
   const reqSeq = {
     overview: 0,
@@ -299,9 +311,9 @@
     }
   }
 
-  async function api(method, path, body, authOverride) {
+  async function api(method, path, body, authOverride, extraHeaders) {
     const authHeader = authOverride !== undefined ? authOverride : authorization;
-    const headers = {};
+    const headers = { ...extraHeaders };
     if (authHeader) headers.Authorization = authHeader;
 
     if (method !== "GET" && method !== "HEAD") {
@@ -422,6 +434,7 @@
       const data = await api("GET", `${path}?page=${page}&size=${LOOKUP_PAGE_SIZE}`);
       const items = Array.isArray(data.items) ? data.items : [];
       all.push(...items);
+      if (path === "/warehouses") warehouseTotal = Number(data.totalElements) || 0;
       if (page + 1 >= (Number(data.totalPages) || 0) || items.length === 0) break;
     }
     return all;
@@ -431,7 +444,88 @@
     if (!force && lookup[key] !== null) return lookup[key];
     const items = await fetchAllItems(`/${key}`);
     lookup[key] = items;
+    if (key === "products") rememberProducts(items);
     return items;
+  }
+
+  function showWarehouseWarnings(shown) {
+    const message =
+      warehouseTotal > shown
+        ? `Only the first ${shown.toLocaleString()} of ${warehouseTotal.toLocaleString()} warehouses are listed in the selector.`
+        : "";
+    setInlineError("stock-warehouse-warning", message);
+    setInlineError("order-warehouse-warning", message);
+  }
+
+  // --- Product Picker ---
+  function productOptionLabel(product) {
+    return `${product.sku} — ${product.name}`;
+  }
+
+  function rememberProducts(items) {
+    for (const item of items) knownProducts.set(item.id, item);
+  }
+
+  // Lists the active search results (or the default list) and never drops the current selection.
+  function fillProductSelect(select, fallback) {
+    const items = (productSearchResults.get(select) || fallback || []).slice();
+    const selected = knownProducts.get(Number(select.value));
+    if (selected && !items.some((item) => item.id === selected.id)) items.unshift(selected);
+    populateSelect(select, items, "Select product…", productOptionLabel);
+  }
+
+  function selectProduct(select, product) {
+    rememberProducts([product]);
+    if (!Array.from(select.options).some((option) => option.value === String(product.id))) {
+      select.appendChild(el("option", { value: product.id, text: productOptionLabel(product) }));
+    }
+    select.value = String(product.id);
+  }
+
+  function bindProductSearch(input, select, note) {
+    let timer = 0;
+    let seq = 0;
+
+    function showNote(message) {
+      note.textContent = message;
+      note.hidden = !message;
+    }
+
+    async function search(query, current) {
+      try {
+        const data = await api("GET", `/products?page=0&size=${LOOKUP_PAGE_SIZE}&q=${encodeURIComponent(query)}`);
+        if (current !== seq || !currentUser) return;
+        const items = Array.isArray(data.items) ? data.items : [];
+        const total = Number(data.totalElements) || 0;
+        rememberProducts(items);
+        productSearchResults.set(select, items);
+        fillProductSelect(select, items);
+        if (total === 0) showNote("No matching products.");
+        else if (total > items.length) showNote(`Showing ${items.length} of ${total} matches. Refine the search.`);
+        else showNote(`${total} match(es).`);
+      } catch (err) {
+        if (current === seq) showNote(errorMessageForStatus(err.status));
+      }
+    }
+
+    input.addEventListener("input", () => {
+      window.clearTimeout(timer);
+      seq += 1;
+      const current = seq;
+      const query = input.value.trim();
+      if (!query) {
+        productSearchResults.delete(select);
+        fillProductSelect(select, lookup.products);
+        showNote("");
+        return;
+      }
+      timer = window.setTimeout(() => search(query, current), 250);
+    });
+
+    // Enter in the search box must not submit the surrounding form.
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") event.preventDefault();
+    });
   }
 
   function invalidateLookup(key) {
@@ -454,7 +548,7 @@
   }
 
   function productShortLabel(id) {
-    const match = findById(lookup.products, id);
+    const match = knownProducts.get(id);
     return match ? `${match.sku} (${match.name})` : `Product #${id}`;
   }
 
@@ -1004,16 +1098,56 @@
   }
 
   // --- Stock Screen ---
+  function stockSeenMatchesSelection() {
+    return Boolean(
+      stockSeen &&
+        stockSeen.warehouseId === selectedWarehouseId &&
+        stockSeen.productId === Number($("stock-product-select").value)
+    );
+  }
+
   function updateStockFormHint() {
     if (!canAdjustStock()) return;
     const hint = $("stock-form-hint");
-    const prodId = Number($("stock-product-select").value);
-    const existing = currentStockRows.get(prodId);
-    if (existing) {
-      hint.textContent = `Current: ${existing.onHand} on hand · ${existing.reserved} reserved · ${existing.available} available.`;
+    if (stockSeenMatchesSelection()) {
+      hint.textContent = `Current: ${stockSeen.onHand} on hand · ${stockSeen.reserved} reserved · ${stockSeen.available} available.`;
     } else {
       hint.textContent = "Sets the exact on-hand quantity for the selected product in this warehouse.";
     }
+  }
+
+  // Called when the selection changes (and after a save or conflict), never while submitting.
+  async function captureStockSeen() {
+    stockSeenSeq += 1;
+    const seq = stockSeenSeq;
+    const warehouseId = selectedWarehouseId;
+    const productId = Number($("stock-product-select").value);
+    stockSeen = null;
+    updateStockFormHint();
+    if (!warehouseId || !productId) return;
+
+    let row = currentStockRows.get(productId);
+    if (!row) {
+      try {
+        const data = await api(
+          "GET",
+          `/warehouses/${encodeURIComponent(warehouseId)}/stocks?productId=${encodeURIComponent(productId)}`
+        );
+        row = data.items[0] || { onHand: 0, reserved: 0, available: 0 };
+      } catch (err) {
+        if (seq === stockSeenSeq) setInlineError("stock-form-error", errorMessageForStatus(err.status));
+        return;
+      }
+    }
+    if (seq !== stockSeenSeq) return;
+    stockSeen = {
+      warehouseId,
+      productId,
+      onHand: row.onHand,
+      reserved: row.reserved,
+      available: row.available,
+    };
+    updateStockFormHint();
   }
 
   function isWholeNumberString(raw) {
@@ -1037,6 +1171,7 @@
       if (seq !== reqSeq.stock) return;
 
       const whSelect = $("stock-warehouse-select");
+      showWarehouseWarnings(warehouses.length);
       if (warehouses.length === 0) {
         selectedWarehouseId = "";
         populateSelect(whSelect, [], "No warehouses available", (w) => `${w.code} — ${w.name}`, "");
@@ -1066,12 +1201,7 @@
       $("stock-table-title").textContent = wh ? `${wh.code} — ${wh.name}` : "Inventory levels";
 
       if (canAdjustStock()) {
-        populateSelect(
-          $("stock-product-select"),
-          products,
-          "Select product…",
-          (p) => `${p.sku} — ${p.name}`
-        );
+        fillProductSelect($("stock-product-select"), products);
         $("stock-submit-btn").disabled = products.length === 0;
         if (products.length === 0) {
           $("stock-form-hint").textContent = "Create products first before setting stock levels.";
@@ -1087,7 +1217,7 @@
       $("stock-total-badge").textContent = `${Number(data.totalElements).toLocaleString()} item(s)`;
       const items = Array.isArray(data.items) ? data.items : [];
       currentStockRows = new Map(items.map((item) => [item.productId, item]));
-      updateStockFormHint();
+      if (canAdjustStock() && !stockSeenMatchesSelection()) captureStockSeen();
 
       if (items.length === 0) {
         renderEmpty(
@@ -1128,9 +1258,13 @@
                   className: "btn btn-secondary btn-sm",
                   text: "Adjust",
                   onClick: () => {
-                    $("stock-product-select").value = String(item.productId);
+                    selectProduct($("stock-product-select"), {
+                      id: item.productId,
+                      sku: item.sku,
+                      name: item.name,
+                    });
                     $("stock-quantity-input").value = String(item.onHand);
-                    updateStockFormHint();
+                    captureStockSeen();
                     $("stock-quantity-input").focus();
                     $("stock-quantity-input").select();
                   },
@@ -1181,16 +1315,34 @@
       return;
     }
 
+    if (!stockSeenMatchesSelection()) {
+      setInlineError("stock-form-error", "Current stock was not loaded yet. Check the value below, then save again.");
+      captureStockSeen();
+      return;
+    }
+    const expectedOnHand = stockSeen.onHand;
+
     btn.disabled = true;
     btn.textContent = "Saving…";
     try {
       await api("PUT", `/warehouses/${encodeURIComponent(warehouseId)}/stocks/${encodeURIComponent(productId)}`, {
         quantity,
+        expectedOnHand,
       });
       showToast(`Stock updated to ${quantity} on hand.`, "success");
+      stockSeen = null;
       await loadStock();
     } catch (err) {
-      const msg = await describeWriteError(err, "stock");
+      let msg = await describeWriteError(err, "stock");
+      if (err.status === 409) {
+        // Show the latest value; the user decides whether to save again.
+        stockSeen = null;
+        await loadStock();
+        await captureStockSeen();
+        if (stockSeen && stockSeen.onHand !== expectedOnHand) {
+          msg = `Stock changed to ${stockSeen.onHand} on hand since you selected it. Review the quantity and save again.`;
+        }
+      }
       setInlineError("stock-form-error", msg);
     } finally {
       btn.disabled = false;
@@ -1215,7 +1367,16 @@
     const prodSelect = el("select", {
       attrs: { "aria-label": "Product" },
     });
-    populateSelect(prodSelect, products || lookup.products || [], "Select product…", (p) => `${p.sku} — ${p.name}`);
+    fillProductSelect(prodSelect, products || lookup.products);
+
+    const searchInput = el("input", {
+      type: "search",
+      placeholder: "Search SKU or name",
+      attrs: { maxlength: "64", autocomplete: "off", "aria-label": "Search products" },
+    });
+    const searchNote = el("p", { className: "field-hint", attrs: { "aria-live": "polite" } });
+    searchNote.hidden = true;
+    bindProductSearch(searchInput, prodSelect, searchNote);
 
     const qtyInput = el("input", {
       type: "number",
@@ -1243,7 +1404,7 @@
       },
     });
 
-    row.appendChild(prodSelect);
+    row.appendChild(el("div", { className: "product-picker" }, searchInput, prodSelect, searchNote));
     row.appendChild(qtyInput);
     row.appendChild(removeBtn);
     list.appendChild(row);
@@ -1266,7 +1427,7 @@
       for (const row of list.children) {
         const select = row.querySelector("select");
         if (select) {
-          populateSelect(select, products, "Select product…", (p) => `${p.sku} — ${p.name}`);
+          fillProductSelect(select, products);
         }
       }
     }
@@ -1281,9 +1442,16 @@
       addBtn.disabled = true;
     } else {
       hint.hidden = true;
-      submitBtn.disabled = false;
+      submitBtn.disabled = orderInFlight;
       addBtn.disabled = false;
     }
+    showWarehouseWarnings(warehouses.length);
+  }
+
+  // getRandomValues, unlike randomUUID, also works on plain-HTTP origins.
+  function newIdempotencyKey() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   async function loadOrders() {
@@ -1377,6 +1545,7 @@
 
   async function handleCreateOrder(event) {
     event.preventDefault();
+    if (orderInFlight) return;
     setInlineError("order-form-error", "");
 
     const whSelect = $("order-warehouse-select");
@@ -1393,7 +1562,7 @@
 
     for (const row of lineRows) {
       const prodSelect = row.querySelector("select");
-      const qtyInput = row.querySelector("input");
+      const qtyInput = row.querySelector("input[type='number']");
       const productId = Number(prodSelect.value);
       const rawQty = qtyInput.value.trim();
       const quantity = Number(rawQty);
@@ -1422,11 +1591,20 @@
       return;
     }
 
+    const signature = JSON.stringify([warehouseId, [...items].sort((a, b) => a.productId - b.productId)]);
+    if (!pendingOrder || pendingOrder.signature !== signature) {
+      pendingOrder = { signature, key: newIdempotencyKey() };
+    }
+
     const btn = $("order-submit-btn");
+    orderInFlight = true;
     btn.disabled = true;
     btn.textContent = "Creating…";
     try {
-      const created = await api("POST", "/orders", { warehouseId, items });
+      const created = await api("POST", "/orders", { warehouseId, items }, undefined, {
+        "Idempotency-Key": pendingOrder.key,
+      });
+      pendingOrder = null;
       const lines = $("order-lines");
       clearEl(lines);
       addOrderLineRow(lookup.products || []);
@@ -1437,6 +1615,7 @@
       const msg = await describeWriteError(err, "order");
       setInlineError("order-form-error", msg);
     } finally {
+      orderInFlight = false;
       btn.disabled = false;
       btn.textContent = "Create order";
     }
@@ -1549,6 +1728,14 @@
     lookup.warehouses = null;
     selectedWarehouseId = "";
     currentStockRows = new Map();
+    stockSeen = null;
+    stockSeenSeq += 1;
+    pendingOrder = null;
+    warehouseTotal = 0;
+    knownProducts.clear();
+    productSearchResults.delete($("stock-product-select"));
+    setInlineError("stock-product-search-note", "");
+    showWarehouseWarnings(0);
     for (const key of Object.keys(pagination)) {
       pagination[key].page = 0;
       pagination[key].size = DEFAULT_PAGE_SIZE;
@@ -1742,7 +1929,8 @@
       loadStock();
     });
 
-    $("stock-product-select").addEventListener("change", updateStockFormHint);
+    $("stock-product-select").addEventListener("change", captureStockSeen);
+    bindProductSearch($("stock-product-search"), $("stock-product-select"), $("stock-product-search-note"));
     $("add-order-line-btn").addEventListener("click", () => addOrderLineRow(lookup.products || []));
 
     $("confirm-cancel-btn").addEventListener("click", closeConfirmDialog);

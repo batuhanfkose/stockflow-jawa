@@ -1,10 +1,9 @@
 package com.stockflow.inventory;
 
-import com.stockflow.audit.AuditEventType;
 import com.stockflow.audit.AuditRecorder;
-import com.stockflow.audit.AuditResourceType;
 import com.stockflow.catalog.ProductRepository;
 import com.stockflow.catalog.WarehouseRepository;
+import com.stockflow.inventory.InventoryExceptions.ConflictException;
 import com.stockflow.inventory.InventoryExceptions.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +28,11 @@ public class InventoryService {
     }
 
     public void setQuantity(long warehouseId, long productId, int quantity) {
+        setQuantity(warehouseId, productId, quantity, null);
+    }
+
+    // A non-null expectedOnHand must match the locked row (0 if there is none), otherwise nothing is written.
+    public void setQuantity(long warehouseId, long productId, int quantity, Integer expectedOnHand) {
         if (!warehouses.existsById(warehouseId)) {
             throw new NotFoundException("warehouse not found: " + warehouseId);
         }
@@ -37,9 +41,14 @@ public class InventoryService {
         }
         Stock stock = stocks.findForUpdate(warehouseId, productId)
                 .orElseGet(() -> new Stock(warehouseId, productId));
+        int previous = stock.onHand();
+        if (expectedOnHand != null && expectedOnHand != previous) {
+            throw new ConflictException("stock changed: on-hand quantity is " + previous
+                    + ", expected " + expectedOnHand);
+        }
         stock.setOnHand(quantity);
         stocks.save(stock);
-        audit.record(AuditEventType.STOCK_CHANGED, AuditResourceType.STOCK, warehouseId + ":" + productId);
+        audit.recordStockChange(warehouseId + ":" + productId, previous, quantity);
     }
 
     @Transactional(readOnly = true)

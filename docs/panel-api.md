@@ -24,6 +24,8 @@ The blocks below show one element of `items`, except for `/me`.
 
 ### `GET /products` (any role, ascending `id`)
 
+Optional `q` (at most 64 characters, otherwise `400`) keeps products whose SKU or name contains it, ignoring case. `%` and `_` are ordinary characters. Paging applies to the filtered result.
+
 ```json
 { "id": 1, "sku": "SKU-1", "name": "Hammer", "categoryId": 1 }
 ```
@@ -36,7 +38,7 @@ The blocks below show one element of `items`, except for `/me`.
 
 ### `GET /warehouses/{id}/stocks` (any role, ascending `productId`)
 
-`available` is `onHand - reserved`. An unknown warehouse returns `404`; a warehouse without stock returns an empty list.
+`available` is `onHand - reserved`. An unknown warehouse returns `404`; a warehouse without stock returns an empty list. Optional `productId` limits the list to that product.
 
 ```json
 { "productId": 1, "sku": "SKU-1", "name": "Hammer", "onHand": 10, "reserved": 3, "available": 7 }
@@ -86,6 +88,10 @@ Roles are `ADMIN`, `WAREHOUSE` or `SALES`. Use them to hide controls; the server
 | `PUT /warehouses/{warehouseId}/stocks/{productId}` | `WAREHOUSE`, `ADMIN` | `{"quantity":10}` | `200`, empty body |
 | `POST /orders` | `SALES`, `ADMIN` | `{"warehouseId":1,"items":[{"productId":1,"quantity":3}]}` | `201`, order |
 | `POST /orders/{id}/cancel` | `SALES`, `ADMIN` | none | `200`, order |
+
+**Stock conflicts.** The stock `PUT` accepts an optional `expectedOnHand` (0 or more). If it differs from the current on-hand quantity (0 when there is no stock row), the response is `409` and nothing changes. Send the value the user saw when choosing the product; do not re-read it at submit time. Without the field, the quantity is overwritten.
+
+**Order retries.** `POST /orders` accepts an optional `Idempotency-Key` header of 1 to 64 characters, scoped to the account. Repeating a key with the same warehouse and lines returns `201` with the existing order in its current state; with different content it returns `409`. A failed order does not consume the key. Keys do not expire.
 
 ## Errors
 

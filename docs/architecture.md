@@ -21,7 +21,7 @@ flowchart LR
 
 ## Data model
 
-The tables created by migrations V1–V3. Every column is `NOT NULL`.
+The tables created by migrations V1–V5. Every column is `NOT NULL` except `audit_events.old_quantity`, `audit_events.new_quantity` (set only for `STOCK_CHANGED`) and `order_idempotency_keys.order_id` (empty only inside the creating transaction).
 
 ```mermaid
 erDiagram
@@ -72,6 +72,15 @@ erDiagram
         varchar resource_type "length 32"
         varchar resource_id "length 64"
         timestamptz occurred_at
+        int old_quantity
+        int new_quantity
+    }
+    orders ||--o| order_idempotency_keys : order_id
+    order_idempotency_keys {
+        varchar actor PK "length 128"
+        varchar idem_key PK "length 64"
+        char request_hash "SHA-256 hex"
+        bigint order_id FK
     }
 ```
 
@@ -85,8 +94,8 @@ Each service method below is one database transaction. `AuditRecorder` requires 
 | Operation | Inside the transaction |
 |---|---|
 | `CatalogService` create category, warehouse, product | checks, insert, audit |
-| `InventoryService.setQuantity` | existence checks, lock the stock row if it exists, save, audit |
-| `OrderService.placeOrder` | lock stock rows in ascending product ID, reserve, insert order and lines, audit |
+| `InventoryService.setQuantity` | existence checks, lock the stock row if it exists, compare `expectedOnHand` if given, save, audit |
+| `OrderService.placeOrder` | claim the idempotency key if given, lock stock rows in ascending product ID, reserve, insert order and lines, audit |
 | `OrderService.cancelOrder` | lock the order, then its stock rows in ascending product ID, release, mark cancelled, audit |
 | `PanelReadService` | read-only |
 

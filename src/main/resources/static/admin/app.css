@@ -618,6 +618,7 @@ textarea {
 input[type="text"],
 input[type="password"],
 input[type="number"],
+input[type="search"],
 select {
   width: 100%;
   min-height: 38px;
@@ -678,6 +679,17 @@ select:disabled {
   grid-template-columns: minmax(0, 1fr) 100px auto;
   gap: 8px;
   align-items: center;
+}
+
+.product-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.product-picker .field-hint {
+  margin: 0;
 }
 
 /* Buttons */
@@ -822,6 +834,12 @@ select:disabled {
   background: var(--danger-soft);
   color: var(--danger-ink);
   border-color: var(--danger-border);
+}
+
+.alert-warning {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  border-color: var(--warning-border);
 }
 
 /* Tables */
@@ -1091,7 +1109,7 @@ select:disabled {
     gap: 8px;
   }
 
-  .order-line-row select {
+  .order-line-row .product-picker {
     grid-column: 1 / -1;
   }
 

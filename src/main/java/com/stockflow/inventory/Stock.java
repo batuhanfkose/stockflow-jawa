@@ -44,6 +44,10 @@ public class Stock {
         return productId;
     }
 
+    public int onHand() {
+        return onHand;
+    }
+
     // Invariant 0 <= reserved <= onHand <= Integer.MAX_VALUE keeps this subtraction overflow-free.
     public int available() {
         return onHand - reserved;

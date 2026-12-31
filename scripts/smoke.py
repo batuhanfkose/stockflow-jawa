@@ -18,9 +18,9 @@ AUTH = "Basic " + base64.b64encode(
     ("admin:" + os.environ["STOCKFLOW_SECURITY_ADMIN_PASSWORD"]).encode()).decode()
 
 
-def req(method, path, payload=None, authenticated=True):
+def req(method, path, payload=None, authenticated=True, extra_headers=None):
     body = json.dumps(payload).encode() if payload is not None else None
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", **(extra_headers or {})}
     if authenticated:
         headers["Authorization"] = AUTH
     request = urllib.request.Request(ROOT + path, data=body, method=method, headers=headers)
@@ -74,7 +74,55 @@ def main():
     order = next(data["id"] for code, data in results if code == 201)
     assert [req("POST", f"/orders/{order}/cancel")[0] for _ in range(2)] == [200, 200]
     assert req("GET", stock) == (200, {"available": 5})
-    print("PASS: 401 without auth, multi-item rollback, concurrent 201/409, idempotent cancel")
+
+    stock_conflict(stock)
+    idempotency(nonce, warehouse, first, stock)
+    print("PASS: 401 without auth, multi-item rollback, concurrent 201/409, idempotent cancel, "
+          "stale stock 409, idempotent order")
+
+
+def concurrently(*calls):
+    barrier = threading.Barrier(len(calls))
+
+    def run(call):
+        barrier.wait(timeout=5)
+        return call()
+
+    with concurrent.futures.ThreadPoolExecutor(len(calls)) as pool:
+        return list(pool.map(run, calls))
+
+
+def stock_conflict(stock):
+    assert req("PUT", stock, {"quantity": 10})[0] == 200
+    results = concurrently(
+        lambda: req("PUT", stock, {"quantity": 15, "expectedOnHand": 10}),
+        lambda: req("PUT", stock, {"quantity": 13, "expectedOnHand": 10}))
+    assert sorted(code for code, _ in results) == [200, 409], results
+
+
+def idempotency(nonce, warehouse, product, stock):
+    def order(key, quantity):
+        return req("POST", "/orders",
+                   {"warehouseId": warehouse, "items": [{"productId": product, "quantity": quantity}]},
+                   extra_headers={"Idempotency-Key": key})
+
+    assert req("PUT", stock, {"quantity": 5})[0] == 200
+    key = "same-" + nonce
+    results = concurrently(lambda: order(key, 2), lambda: order(key, 2))
+    assert [code for code, _ in results] == [201, 201], results
+    order_id = results[0][1]["id"]
+    assert results[1][1]["id"] == order_id, results
+    assert req("GET", stock) == (200, {"available": 3})
+    events = req("GET", "/audit-events?size=100")[1]["items"]
+    assert sum(1 for event in events
+               if event["eventType"] == "ORDER_CREATED" and event["resourceId"] == str(order_id)) == 1
+    assert order(key, 1)[0] == 409
+
+    retry = "retry-" + nonce
+    assert order(retry, 4)[0] == 409
+    assert req("PUT", stock, {"quantity": 6})[0] == 200
+    assert order(retry, 4)[0] == 201
+    assert req("GET", stock) == (200, {"available": 0})
 
 
 if __name__ == "__main__":

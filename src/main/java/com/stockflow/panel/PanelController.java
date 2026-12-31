@@ -27,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PanelController {
 
     static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_QUERY_LENGTH = 64;
     private static final String DEFAULT_PAGE_SIZE = "20";
     private static final String ROLE_PREFIX = "ROLE_";
 
@@ -46,8 +47,13 @@ public class PanelController {
     @GetMapping("/products")
     public PageResponse<ProductResponse> products(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size) {
-        return reads.products(pageRequest(page, size));
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size,
+            @RequestParam(required = false) String q) {
+        if (q != null && q.length() > MAX_QUERY_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "q must be at most " + MAX_QUERY_LENGTH + " characters");
+        }
+        return reads.products(q, pageRequest(page, size));
     }
 
     @GetMapping("/warehouses")
@@ -61,8 +67,9 @@ public class PanelController {
     public PageResponse<StockRowResponse> stocks(
             @PathVariable long warehouseId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size) {
-        return reads.stocks(warehouseId, pageRequest(page, size));
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size,
+            @RequestParam(required = false) Long productId) {
+        return reads.stocks(warehouseId, productId, pageRequest(page, size));
     }
 
     @GetMapping("/orders")

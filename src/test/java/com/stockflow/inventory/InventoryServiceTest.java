@@ -2,9 +2,7 @@ package com.stockflow.inventory;
 
 import java.util.Optional;
 
-import com.stockflow.audit.AuditEventType;
 import com.stockflow.audit.AuditRecorder;
-import com.stockflow.audit.AuditResourceType;
 import com.stockflow.catalog.ProductRepository;
 import com.stockflow.catalog.WarehouseRepository;
 import com.stockflow.inventory.InventoryExceptions.ConflictException;
@@ -73,7 +71,7 @@ class InventoryServiceTest {
         ArgumentCaptor<Stock> saved = ArgumentCaptor.forClass(Stock.class);
         verify(stocks).save(saved.capture());
         assertThat(saved.getValue().available()).isEqualTo(5);
-        verify(audit).record(AuditEventType.STOCK_CHANGED, AuditResourceType.STOCK, "1:2");
+        verify(audit).recordStockChange("1:2", 0, 5);
     }
 
     @Test

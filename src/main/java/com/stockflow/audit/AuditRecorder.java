@@ -23,6 +23,10 @@ public class AuditRecorder {
             "INSERT INTO audit_events (event_type, actor, resource_type, resource_id, occurred_at) "
                     + "VALUES (?, ?, ?, ?, ?)";
 
+    private static final String INSERT_STOCK_CHANGE =
+            "INSERT INTO audit_events (event_type, actor, resource_type, resource_id, occurred_at, "
+                    + "old_quantity, new_quantity) VALUES (?, ?, ?, ?, ?, ?, ?)";
+
     private final JdbcTemplate jdbc;
 
     public AuditRecorder(JdbcTemplate jdbc) {
@@ -37,6 +41,18 @@ public class AuditRecorder {
                 resourceType.name(),
                 resourceId,
                 Timestamp.from(Instant.now()));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordStockChange(String resourceId, int oldQuantity, int newQuantity) {
+        jdbc.update(INSERT_STOCK_CHANGE,
+                AuditEventType.STOCK_CHANGED.name(),
+                currentActor(),
+                AuditResourceType.STOCK.name(),
+                resourceId,
+                Timestamp.from(Instant.now()),
+                oldQuantity,
+                newQuantity);
     }
 
     // Fail closed: an event without a real authenticated actor is not recorded, and the change rolls back.
