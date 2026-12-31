@@ -13,3 +13,13 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+springdoc:
+  swagger-ui:
+    # "Try it out" runs in a browser, so it must echo the XSRF-TOKEN cookie on unsafe methods.
+    csrf:
+      enabled: true
+# Only /actuator/health is exposed (the default); it reports status without component details.
+management:
+  endpoint:
+    health:
+      show-details: never

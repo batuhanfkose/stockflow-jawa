@@ -1,5 +1,8 @@
 package com.stockflow.orders;
 
+import com.stockflow.audit.AuditEventType;
+import com.stockflow.audit.AuditRecorder;
+import com.stockflow.audit.AuditResourceType;
 import com.stockflow.inventory.InventoryExceptions.BadRequestException;
 import com.stockflow.inventory.InventoryExceptions.NotFoundException;
 import com.stockflow.inventory.Stock;
@@ -23,10 +26,12 @@ public class OrderService {
 
     private final OrderRepository orders;
     private final StockRepository stocks;
+    private final AuditRecorder audit;
 
-    public OrderService(OrderRepository orders, StockRepository stocks) {
+    public OrderService(OrderRepository orders, StockRepository stocks, AuditRecorder audit) {
         this.orders = orders;
         this.stocks = stocks;
+        this.audit = audit;
     }
 
     // Any thrown exception rolls back the order and every reservation made so far.
@@ -47,7 +52,9 @@ public class OrderService {
             byProduct.get(productId).reserve(quantity);
             order.addItem(productId, quantity);
         }
-        return toResponse(orders.save(order));
+        SalesOrder saved = orders.save(order);
+        audit.record(AuditEventType.ORDER_CREATED, AuditResourceType.ORDER, String.valueOf(saved.getId()));
+        return toResponse(saved);
     }
 
     // Locks the order first, then its stock rows. Repeated cancels are no-ops, so stock is restored once.
@@ -67,6 +74,7 @@ public class OrderService {
             byProduct.get(item.getProductId()).release(item.getQuantity());
         }
         order.cancel();
+        audit.record(AuditEventType.ORDER_CANCELLED, AuditResourceType.ORDER, String.valueOf(order.getId()));
         return toResponse(order);
     }
 
