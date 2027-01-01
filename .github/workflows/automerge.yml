@@ -1,0 +1,36 @@
+name: Auto-merge
+on:
+  workflow_run:
+    workflows: [Java CI]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+concurrency:
+  group: automerge-${{ github.event.workflow_run.head_sha }}
+jobs:
+  merge:
+    # Yalnız bu depodan açılmış, CI'ı geçmiş PR'lar. Dosya varsayılan daldan okunur; PR kapıyı değiştiremez.
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          n=$(gh pr list --head "$BRANCH" --base main --label automerge --json number,headRefOid -q "map(select(.headRefOid == \"$SHA\")) | .[0].number // empty")
+          if [ -z "$n" ]; then echo "atlandı: automerge etiketli güncel PR yok"; exit 0; fi
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$n/files" -q '.[] | .filename, (.previous_filename // empty)')
+          if grep -q '^\.github/' <<<"$files"; then echo "atlandı: .github değişikliği elle birleştirilir"; exit 0; fi
+          bad=$(gh api --paginate "repos/$GH_REPO/commits/$SHA/check-runs" -q '.check_runs[] | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not)) | .name')
+          if [ -n "$bad" ]; then echo "atlandı: geçmemiş kontrol var: $bad"; exit 0; fi
+          gh pr merge "$n" --squash --delete-branch --match-head-commit "$SHA"
+          echo "birleştirildi: #$n"
